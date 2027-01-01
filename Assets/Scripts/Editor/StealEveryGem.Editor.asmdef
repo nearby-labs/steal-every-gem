@@ -1,0 +1,14 @@
+{
+  "name": "StealEveryGem.Editor",
+  "rootNamespace": "StealEveryGem.EditorTools",
+  "references": [
+    "StealEveryGem.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "autoReferenced": true,
+  "noEngineReferences": false
+}

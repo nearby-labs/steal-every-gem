@@ -1,0 +1,89 @@
+# Development Log and Prioritized Backlog
+
+## 2027-01-01 — Session kickoff
+
+### Completed
+
+- Established repository and initial ownership architecture.
+- Downloaded and analyzed ten Steam screenshots and the 30-second official gameplay trailer.
+- Confirmed core structure: three chambers (1M/10M/100M), fifteen gem types, nine tools, bag upgrades, FACETS, rare gems, geodes, intake bells, floor chutes, phantoms/drones, floor fences, lift, teleport buttons, solo/coop leaderboards, and 38 achievements.
+- Launched 12 independent research/design subagents covering mechanics, economy, visuals, UI, Unity architecture, large-scale rendering, Bloodshot, audio, multiplayer, content, QA, and creative direction.
+- Began Unity 7000.0.0b2 Linux editor installation.
+- Began Ubuntu 24.04/Clang 20/FFmpeg 8.1/wgpu-native Bloodshot Docker environment.
+
+### Current priorities
+
+1. Validate Unity editor licensing/activation and batchmode compile path.
+2. Validate Bloodshot `copper_relay` or `celadon` in Docker.
+3. Commit a compilable Unity 7 project skeleton.
+4. Implement deterministic virtual-gem ledger and scalable visual-density prototype.
+5. Implement first playable loop: move/look → gather → fill bag → fence → money → black-market upgrade.
+6. Build first-pass vault environment matching the observed fantasy without copying assets.
+7. Integrate research outputs into balance/content backlog.
+
+### Brutally honest initial risk register
+
+| Risk | Severity | Mitigation |
+|---|---:|---|
+| Unity Personal licensing may block headless/Linux validation | Critical | Install first, attempt normal editor activation, request Unity Hub credentials only if unavoidable |
+| Unity 7 beta APIs/package versions may be unstable | High | Pin exact beta, keep packages minimal, isolate API use, document breakage |
+| 100M gem fantasy cannot be literal realtime objects | Critical | hybrid exact ledger + bounded instanced visual density |
+| Parallel agents may conflict in shared files | High | strict folder/namespace ownership and integration-lead merges |
+| Bloodshot Linux dependency chain is fragile | High | Dockerized Ubuntu 24.04 environment with pinned FFmpeg/wgpu/Clang |
+| Procedural audio/art may feel cheap | High | iterative screenshots/playtests, art direction agents, Bloodshot cinematics, strong feedback systems |
+| Multiplayer may consume disproportionate time | Medium | isolate behind interfaces; ship single-player first, then co-op prototype |
+| Long incremental progression is hard to test | High | deterministic simulation fast-forward, cheatless bot harness, milestone soak tests |
+
+## Living backlog
+
+### P0 — required for first playable
+
+- Unity project settings, URP, input, assembly definitions, editor build hooks.
+- Deterministic clock/RNG, event bus, save envelopes, game bootstrap.
+- Vault profile data: chamber definitions, gem definitions, layer ordering, starting balance.
+- Virtual gem ledger with exact count tracking and chunked spatial density.
+- First-person controller and interaction targeting.
+- Bare hands and bucket collection implementations.
+- Bag capacity/inventory abstraction.
+- Fence sale flow and wallet.
+- Black market with first upgrades.
+- Basic HUD: money, carats, bag, prompt, objective, hotbar.
+- Basic circular vault pit, upper lobby, railing, lighting, procedural gem surface.
+- Save/load.
+- EditMode simulation tests.
+
+### P1 — required for faithful recreation
+
+- Suitcase, gem vac, backpack vac, cargo net.
+- Layer/lode terrain transitions and excavation craters.
+- Quests/objective feed and achievement service.
+- FACETS board + carats economy.
+- Rare gems and display case.
+- Hatch opening, rope descent, strongroom generation.
+- Procedural gem shaders, color scripting, light/rail/architecture dressing.
+- Collection arcs/streams, sparkles, impact sounds, screen feedback.
+- Main menu/pause/settings/accessibility.
+- Adaptive audio and source-clean generated foley/music.
+- Performance benchmark for dense gem rendering.
+
+### P2 — full scope
+
+- Net launcher, tube lance, laser pointer/drone targeting.
+- Tube ports, 16 intake bells, 64 floor chutes.
+- Six drones, six phantoms, floor fences, cargo lift.
+- Geodes and cracking interactions.
+- Hoard generation and late-game automation scale.
+- All 38 adapted achievements.
+- Leaderboards/local offline ghosts.
+- Online co-op prototype for up to four players.
+- Bloodshot intro cinematic, completion cinematic, trailer/key art.
+- Speedrun timer/whole-heist mode.
+
+### P3 — quality beyond recreation
+
+- Dynamic events/lodes and secret interactions.
+- New Game Plus/challenge mutators.
+- Advanced accessibility and remapping.
+- Photo mode/storefront capture mode.
+- Spectacular chain reactions and signature viral moments.
+- Multiple independent critique passes and bug-hunt passes.
