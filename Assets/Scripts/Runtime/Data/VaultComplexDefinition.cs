@@ -18,8 +18,10 @@ namespace StealEveryGem.Data
         [SerializeField] private int maxPlayers = 4;
         [SerializeField] private int lootBagUpgradeCount = 44;
         [SerializeField] private int rareGemCount = 9;
-        [SerializeField] private int facetBoardCount = 2;
+        [SerializeField] private int facetBoardCount = 3;
         [SerializeField] private int facetStonesPerBoard = 10;
+        [SerializeField] private int[] facetStonesByBoard = { 10, 6, 4 };
+        [SerializeField] private int facetCutTargetCount = 416;
         [SerializeField] private int achievementTargetCount = 38;
         [SerializeField] private int intakeBellCount = 16;
         [SerializeField] private int floorChuteCount = 64;
@@ -40,6 +42,29 @@ namespace StealEveryGem.Data
         public int FacetBoardCount => facetBoardCount;
 
         public int FacetStonesPerBoard => facetStonesPerBoard;
+
+        public IReadOnlyList<int> FacetStonesByBoard => facetStonesByBoard;
+
+        public int TotalFacetStoneCount
+        {
+            get
+            {
+                if (facetStonesByBoard == null)
+                {
+                    return 0;
+                }
+
+                int total = 0;
+                for (int i = 0; i < facetStonesByBoard.Length; i++)
+                {
+                    total += facetStonesByBoard[i];
+                }
+
+                return total;
+            }
+        }
+
+        public int FacetCutTargetCount => facetCutTargetCount;
 
         public int AchievementTargetCount => achievementTargetCount;
 
@@ -119,6 +144,7 @@ namespace StealEveryGem.Data
             ValidatePositive(errors, rareGemCount, nameof(rareGemCount));
             ValidatePositive(errors, facetBoardCount, nameof(facetBoardCount));
             ValidatePositive(errors, facetStonesPerBoard, nameof(facetStonesPerBoard));
+            ValidatePositive(errors, facetCutTargetCount, nameof(facetCutTargetCount));
             ValidatePositive(errors, achievementTargetCount, nameof(achievementTargetCount));
             ValidatePositive(errors, intakeBellCount, nameof(intakeBellCount));
             ValidatePositive(errors, floorChuteCount, nameof(floorChuteCount));
@@ -136,6 +162,17 @@ namespace StealEveryGem.Data
             if (intakeBellCount != 16 || floorChuteCount != 64 || transportDroneCount != 6 || phantomCount != 6 || floorFenceCount != 4)
             {
                 errors.Add("Automation counts must be 16 intake bells, 64 chutes, 6 drones, 6 phantoms, and 4 floor fences.");
+            }
+
+            if (facetBoardCount != 3 || facetStonesByBoard == null || facetStonesByBoard.Length != 3 ||
+                facetStonesByBoard[0] != 10 || facetStonesByBoard[1] != 6 || facetStonesByBoard[2] != 4)
+            {
+                errors.Add("FACETS boards must be three boards with exactly 10/6/4 stones.");
+            }
+
+            if (facetCutTargetCount != 416)
+            {
+                errors.Add("FACETS completion target must be 416 cuts.");
             }
 
             return errors.Count == 0;

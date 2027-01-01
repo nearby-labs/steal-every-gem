@@ -42,11 +42,11 @@ This document is the machine-readable-in-spirit integration contract for lanes c
   - Vault: sapphire, emerald, amethyst, ruby, diamond.
   - Strongroom: topaz, aquamarine, garnet, tanzanite, alexandrite.
   - Hoard: peridot, spinel, fire opal, black diamond, red diamond.
-- Gem definitions expose base fence value in cents, hardness tier, layer, lode weight, color guidance, and shape hint. Verified anchors include sapphire `$10`, emerald `$19`, amethyst `$33`, diamond `$90`, alexandrite `$1,700`, and red diamond `$27,000` base-scale values.
+- Gem definitions expose base fence value in cents, hardness tier, layer, lode weight, color guidance, and shape hint. Verified anchors include sapphire `$10`, emerald `$19`, amethyst `$33`, diamond `$90`, alexandrite `$1,260`, and red diamond `$27,720` first-pass inferred base-scale values.
 - Nine tools in exact escalation order. Verified price anchors are bucket `$4,200`, suitcase `$19,000`, gem vac `$190K`, backpack vac `$1M`, cargo net `$7M`, net launcher `$160M`, tube lance `$680M`, laser pointer `$1.9B`.
 - Tool definitions expose interaction verb, collection model, power, sustained/peak rates, burst guidance, radius/range, and hand-trick support.
 - Chambers total exactly 1M/10M/100M gems. Default layer shares are 30/25/20/15/10 percent per chamber and sum exactly.
-- Vault structure constants include 44 bag upgrades, 9 rare gems, 2 ten-stone FACETS boards, 38 achievements, 16 intake bells, 64 floor chutes, 6 drones, 6 phantoms, 4 floor fences, 4 max players, and initial bag capacity 30.
+- Vault structure constants include 44 bag upgrades, 9 rare gems, 3 FACETS boards with 20 stones split 10/6/4 and 416 total cuts, 38 achievements, 16 intake bells, 64 floor chutes, 6 drones, 6 phantoms, 4 floor fences, 4 max players, and initial bag capacity 30.
 
 ## Simulation-facing lane contracts
 

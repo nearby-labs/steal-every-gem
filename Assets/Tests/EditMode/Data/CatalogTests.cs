@@ -44,8 +44,8 @@ namespace StealEveryGem.Tests.Data
                 AssertValue(gems, GemId.Emerald, 1900);
                 AssertValue(gems, GemId.Amethyst, 3300);
                 AssertValue(gems, GemId.Diamond, 9000);
-                AssertValue(gems, GemId.Alexandrite, 170000);
-                AssertValue(gems, GemId.RedDiamond, 2700000);
+                AssertValue(gems, GemId.Alexandrite, 126000);
+                AssertValue(gems, GemId.RedDiamond, 2772000);
             }
             finally
             {
@@ -101,6 +101,12 @@ namespace StealEveryGem.Tests.Data
                 Assert.AreEqual(44, vault.LootBagUpgradeCount);
                 Assert.AreEqual(16, vault.IntakeBellCount);
                 Assert.AreEqual(64, vault.FloorChuteCount);
+                Assert.AreEqual(3, vault.FacetBoardCount);
+                Assert.AreEqual(20, vault.TotalFacetStoneCount);
+                Assert.AreEqual(10, vault.FacetStonesByBoard[0]);
+                Assert.AreEqual(6, vault.FacetStonesByBoard[1]);
+                Assert.AreEqual(4, vault.FacetStonesByBoard[2]);
+                Assert.AreEqual(416, vault.FacetCutTargetCount);
             }
             finally
             {

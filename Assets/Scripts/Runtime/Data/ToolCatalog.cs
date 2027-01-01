@@ -42,23 +42,23 @@ namespace StealEveryGem.Data
             catalog.tools = new List<ToolDefinition>
             {
                 Tool(ToolId.BareHands, "Bare Hands", 0, 0L, 1, ToolInteractionVerb.ClickGrab, ToolCollectionModel.ManualGrab,
-                    3.0f, 0.0f, 2L, 0.65f, 0.35f, 2.0f),
+                    7.0f, 0.0f, 2L, 0.65f, 0.35f, 2.0f),
                 Tool(ToolId.Bucket, "Bucket", 1, 420000L, 2, ToolInteractionVerb.ClickScoop, ToolCollectionModel.ScoopContainer,
-                    15.0f, 23.0f, 12L, 0.80f, 0.70f, 2.5f),
+                    22.5f, 23.0f, 12L, 0.80f, 0.70f, 2.5f),
                 Tool(ToolId.Suitcase, "Suitcase", 2, 1900000L, 3, ToolInteractionVerb.ClickScoop, ToolCollectionModel.ScoopContainer,
-                    42.0f, 0.0f, 38L, 0.90f, 0.90f, 2.5f),
+                    69.0f, 0.0f, 38L, 0.90f, 0.90f, 2.5f),
                 Tool(ToolId.GemVac, "Gem Vac", 3, 19000000L, 4, ToolInteractionVerb.HoldSuck, ToolCollectionModel.VacuumStream,
-                    105.0f, 0.0f, 0L, 0.0f, 1.20f, 6.0f),
+                    161.0f, 0.0f, 0L, 0.0f, 1.20f, 6.0f),
                 Tool(ToolId.BackpackVac, "Backpack Vac", 4, 100000000L, 5, ToolInteractionVerb.HoldSuck, ToolCollectionModel.VacuumStream,
-                    230.0f, 0.0f, 0L, 0.0f, 1.80f, 8.0f),
+                    343.0f, 0.0f, 0L, 0.0f, 1.80f, 8.0f),
                 Tool(ToolId.CargoNet, "Cargo Net", 5, 700000000L, 6, ToolInteractionVerb.ClickThrow, ToolCollectionModel.ThrownNet,
-                    430.0f, 598.0f, 2150L, 5.0f, 3.50f, 12.0f),
+                    800.0f, 0.0f, 2150L, 5.0f, 3.50f, 12.0f),
                 Tool(ToolId.NetLauncher, "Net Launcher", 6, 16000000000L, 7, ToolInteractionVerb.ClickFire, ToolCollectionModel.LaunchedNet,
-                    1450.0f, 1811.0f, 0L, 1.0f, 4.0f, 35.0f),
+                    1811.0f, 0.0f, 0L, 1.0f, 4.0f, 35.0f),
                 Tool(ToolId.TubeLance, "Tube Lance", 7, 68000000000L, 8, ToolInteractionVerb.HoldSuck, ToolCollectionModel.IndustrialLance,
-                    750.0f, 3900.0f, 0L, 0.0f, 3.0f, 42.0f),
+                    700.0f, 3900.0f, 0L, 0.0f, 3.0f, 42.0f),
                 Tool(ToolId.LaserPointer, "Laser Pointer", 8, 190000000000L, 10, ToolInteractionVerb.HoldPoint, ToolCollectionModel.DroneDesignation,
-                    9800.0f, 11200.0f, 0L, 0.0f, 6.0f, 60.0f)
+                    3000.0f, 6000.0f, 0L, 0.0f, 6.0f, 60.0f)
             };
             return catalog;
         }

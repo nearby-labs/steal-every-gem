@@ -42,16 +42,16 @@ namespace StealEveryGem.Data
                 Gem(GemId.Diamond, "Diamond", ChamberId.Vault, 4, 9000, 5, 1.00f, C(210, 231, 241), C(255, 255, 255), GemVisualShapeHint.BrilliantCut),
 
                 Gem(GemId.Topaz, "Topaz", ChamberId.Strongroom, 0, 15000, 4, 1.00f, C(224, 116, 22), C(255, 174, 58), GemVisualShapeHint.RectangularCut),
-                Gem(GemId.Aquamarine, "Aquamarine", ChamberId.Strongroom, 1, 27000, 5, 1.00f, C(42, 183, 202), C(114, 230, 232), GemVisualShapeHint.RectangularCut),
-                Gem(GemId.Garnet, "Garnet", ChamberId.Strongroom, 2, 48000, 6, 1.00f, C(156, 22, 63), C(231, 68, 105), GemVisualShapeHint.CrystalCluster),
-                Gem(GemId.Tanzanite, "Tanzanite", ChamberId.Strongroom, 3, 90000, 7, 1.00f, C(78, 67, 196), C(139, 127, 255), GemVisualShapeHint.RectangularCut),
-                Gem(GemId.Alexandrite, "Alexandrite", ChamberId.Strongroom, 4, 170000, 8, 1.00f, C(53, 151, 111), C(143, 74, 179), GemVisualShapeHint.BrilliantCut),
+                Gem(GemId.Aquamarine, "Aquamarine", ChamberId.Strongroom, 1, 25500, 5, 1.00f, C(42, 183, 202), C(114, 230, 232), GemVisualShapeHint.RectangularCut),
+                Gem(GemId.Garnet, "Garnet", ChamberId.Strongroom, 2, 43500, 6, 1.00f, C(156, 22, 63), C(231, 68, 105), GemVisualShapeHint.CrystalCluster),
+                Gem(GemId.Tanzanite, "Tanzanite", ChamberId.Strongroom, 3, 74000, 7, 1.00f, C(78, 67, 196), C(139, 127, 255), GemVisualShapeHint.RectangularCut),
+                Gem(GemId.Alexandrite, "Alexandrite", ChamberId.Strongroom, 4, 126000, 8, 1.00f, C(53, 151, 111), C(143, 74, 179), GemVisualShapeHint.BrilliantCut),
 
-                Gem(GemId.Peridot, "Peridot", ChamberId.Hoard, 0, 250000, 7, 1.00f, C(105, 190, 48), C(176, 238, 87), GemVisualShapeHint.OvalFacetFill),
-                Gem(GemId.Spinel, "Spinel", ChamberId.Hoard, 1, 500000, 8, 1.00f, C(202, 38, 113), C(255, 94, 157), GemVisualShapeHint.OvalFacetFill),
-                Gem(GemId.FireOpal, "Fire Opal", ChamberId.Hoard, 2, 900000, 9, 1.00f, C(238, 94, 24), C(255, 184, 64), GemVisualShapeHint.IrregularNugget),
-                Gem(GemId.BlackDiamond, "Black Diamond", ChamberId.Hoard, 3, 1600000, 10, 1.00f, C(22, 28, 38), C(114, 138, 168), GemVisualShapeHint.BrilliantCut),
-                Gem(GemId.RedDiamond, "Red Diamond", ChamberId.Hoard, 4, 2700000, 11, 1.00f, C(210, 12, 49), C(255, 105, 128), GemVisualShapeHint.BrilliantCut)
+                Gem(GemId.Peridot, "Peridot", ChamberId.Hoard, 0, 214000, 7, 1.00f, C(105, 190, 48), C(176, 238, 87), GemVisualShapeHint.OvalFacetFill),
+                Gem(GemId.Spinel, "Spinel", ChamberId.Hoard, 1, 406000, 8, 1.00f, C(202, 38, 113), C(255, 94, 157), GemVisualShapeHint.OvalFacetFill),
+                Gem(GemId.FireOpal, "Fire Opal", ChamberId.Hoard, 2, 770000, 9, 1.00f, C(238, 94, 24), C(255, 184, 64), GemVisualShapeHint.IrregularNugget),
+                Gem(GemId.BlackDiamond, "Black Diamond", ChamberId.Hoard, 3, 1460000, 10, 1.00f, C(22, 28, 38), C(114, 138, 168), GemVisualShapeHint.BrilliantCut),
+                Gem(GemId.RedDiamond, "Red Diamond", ChamberId.Hoard, 4, 2772000, 11, 1.00f, C(210, 12, 49), C(255, 105, 128), GemVisualShapeHint.BrilliantCut)
             };
             return catalog;
         }
