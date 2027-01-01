@@ -346,13 +346,15 @@ priv fn draw_act_vault(mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.Prev
     ellipse(mut stage, cx, cy, rx, ry, WALL_DARK, 0.95 * enter)
 
     // Circular impossibly dense sapphire/emerald fill, generated from a golden-angle lattice.
+    let shimmer = bloodshot.secs(t) * 0.16
     for i in 0..104 {
         let frac = std.f32.sqrt((((i * 41u64) % 104u64).to_f32() + 0.5) / 104.0)
         let a = i.to_f32() * 2.3999632
         let x = cx + std.f32.cos(a) * frac * rx * 0.84
         let y = cy + std.f32.sin(a) * frac * ry * 0.82
         let color: ui.Color = if i % 9u64 == 0u64 { EMERALD } else { SAPPHIRE }
-        gem(mut stage, x, y, 8.5 + (i % 5u64).to_f32(), a, color, enter * (0.68 + 0.28 * frac))
+        let twinkle = 0.90 + 0.10 * std.f32.sin(bloodshot.secs(t) * 1.7 + i.to_f32() * 0.53)
+        gem(mut stage, x, y, 8.5 + (i % 5u64).to_f32(), a + shimmer, color, enter * (0.68 + 0.28 * frac) * twinkle)
     }
 
     // Brass rails and vertical shaft structure.
@@ -362,7 +364,9 @@ priv fn draw_act_vault(mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.Prev
     }
     ellipse(mut stage, cx, cy, rx + 30.0 + pulse*8.0, ry + 27.0 + pulse*6.0, bloodshot.mix_color(BRASS, WHITE, pulse), 0.13 + 0.15*pulse)
 
-    draw_thief(mut stage, 480.0, 438.0 - 10.0*enter, 1.10, enter, bloodshot.secs(t) * 0.45)
+    let approach = bloodshot.ramp(t, time_ms(900), time_ms(1900))
+    let thief_bob = std.f32.sin(bloodshot.secs(t) * 3.1) * 1.3
+    draw_thief(mut stage, 472.0 + 12.0*approach, 438.0 - 10.0*enter + thief_bob, 1.10, enter, bloodshot.secs(t) * 0.72)
     caption_plate(mut stage, 314.0, 42.0, 332.0, 55.0, 0.72 * enter)
     rise_centered(mut v, mut stage, "vault_line_one", "ONE THIEF", 55.0, 34.0, ui.FACE_BOLD, PAPER, bloodshot.snap_window(t, time_ms(620), time_ms(520)))
     caption_plate(mut stage, 286.0, 448.0, 388.0, 34.0, 0.86 * enter)
@@ -393,7 +397,8 @@ priv fn draw_act_hands(mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.Prev
     }
 
     let count = 1u64 + (flow * 186.0).to_u64()
-    bloodshot.draw_text(mut v, mut stage, "hands_counter", "+${count} GEMS", bloodshot.TextSpec {
+    let unit: str = if count == 1u64 { "GEM" } else { "GEMS" }
+    bloodshot.draw_text(mut v, mut stage, "hands_counter", "+${count} ${unit}", bloodshot.TextSpec {
         x: 46.0, y: 62.0, size_pt: 24.0, face: ui.FACE_TABULAR_MONO, ink: bloodshot.with_alpha(DIAMOND, enter)
     })
     caption_plate(mut stage, 292.0, 426.0, 376.0, 82.0, 0.86)

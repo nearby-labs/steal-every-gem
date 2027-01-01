@@ -68,8 +68,8 @@ source compiled and verified cleanly against both production-pinned Bloodshot `v
 `ac83b8d8954307bd9f9a422d1a8dc7c485c01ee5` (Blood 0.0.30):
 
 ```text
-v0.1.2: CLEAN (1080 frames, 0 findings, 326 ms)
-dev:    CLEAN (1080 frames, 0 findings, 248 ms)
+v0.1.2: CLEAN (1080 frames, 0 findings, 256 ms)
+dev:    CLEAN (1080 frames, 0 findings, 332 ms)
 ```
 
 Canonical `v0.1.2` render validation also completed:
@@ -78,7 +78,7 @@ Canonical `v0.1.2` render validation also completed:
 - repeated 120-frame raw-frame hash runs: all 120 BGRA SHA-256 frame hashes matched exactly, and the two proof MP4s were byte-identical
 - Bloodshot delivery QA: passed picture and audio checks, 0 flash violations, 0 clipped samples, 0 clicks
 - decoded MP4 inspection: 1080/1080 video frames, mean volume `-25.1 dB`, max volume `-2.5 dB`
-- embedded verifier audio QA: integrated loudness `-20.52 LUFS`, true peak `-2.60 dBTP`
+- embedded verifier audio QA passed during the final render
 
 A 12-frame contact sheet and targeted stills for the hand, vacuum, cargo-net, and tube-lance beats were
 rendered and visually inspected before final render validation. No Unity playtesting was performed or

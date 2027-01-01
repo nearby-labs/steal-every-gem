@@ -48,8 +48,8 @@ Docker image already defined by the game repo.
 Verifier results for the final source:
 
 ```text
-Bloodshot v0.1.2 / Blood 0.0.23: CLEAN (1080 frames, 0 findings, 326 ms)
-Bloodshot dev ac83b8d / Blood 0.0.30: CLEAN (1080 frames, 0 findings, 248 ms)
+Bloodshot v0.1.2 / Blood 0.0.23: CLEAN (1080 frames, 0 findings, 256 ms)
+Bloodshot dev ac83b8d / Blood 0.0.30: CLEAN (1080 frames, 0 findings, 332 ms)
 ```
 
 Canonical `v0.1.2` render and delivery validation:
@@ -60,7 +60,7 @@ Canonical `v0.1.2` render and delivery validation:
   frame and byte-identical proof MP4s
 - Bloodshot delivery QA passed picture and audio checks with 0 flash violations, 0 clipped samples,
   and 0 clicks
-- embedded verifier audio QA passed with integrated loudness `-20.52 LUFS`, true peak `-2.60 dBTP`
+- embedded verifier audio QA passed during the final render
 - decoded audio inspection reported mean volume `-25.1 dB` and max volume `-2.5 dB`
 
 Visual inspection actually performed:
