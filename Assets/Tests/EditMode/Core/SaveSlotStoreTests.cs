@@ -44,6 +44,40 @@ namespace StealEveryGem.Tests.Core
             }
         }
 
+
+        [Test]
+        public void FileStore_MigratesCaseCollidingLegacyFilesAsDistinctSlots()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "steal-every-gem-save-tests-" + Path.GetRandomFileName());
+            try
+            {
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(Path.Combine(directory, "legacycase.json"), "canonical");
+                File.WriteAllText(Path.Combine(directory, "LegacyCase.json"), "legacy");
+                var store = new FileSaveSlotStore(directory);
+
+                var slots = store.ListSlots();
+
+                Assert.AreEqual(2, slots.Count);
+                Assert.AreEqual("legacycase", slots[0]);
+                Assert.AreEqual("canonical", store.Read("legacycase"));
+                string migrated = slots[1];
+                Assert.AreEqual("legacy", store.Read(migrated));
+
+                store.Delete("legacycase");
+                Assert.IsFalse(store.Exists("legacycase"));
+                Assert.IsTrue(store.Exists(migrated));
+                Assert.AreEqual("legacy", store.Read(migrated));
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, true);
+                }
+            }
+        }
+
         [Test]
         public void FileStore_NormalizesSlotCaseAndOverwritesCleanly()
         {

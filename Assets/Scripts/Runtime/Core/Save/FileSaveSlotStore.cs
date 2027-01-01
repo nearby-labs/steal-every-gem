@@ -9,13 +9,14 @@ namespace StealEveryGem.Core.Save
 {
     /// <summary>
     /// File-backed slot store using one JSON file per slot. Slot ids are deliberately restricted so they cannot escape
-    /// the configured save directory.
+    /// the configured save directory. Logical slot identity is case-insensitive so behavior is stable across filesystems.
     /// </summary>
     public sealed class FileSaveSlotStore : ISaveSlotStore
     {
         private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
         private readonly object _gate = new object();
         private readonly string _directory;
+        private bool _legacyMigrationComplete;
 
         public FileSaveSlotStore(string directory)
         {
@@ -34,6 +35,7 @@ namespace StealEveryGem.Core.Save
             slotId = SaveNaming.NormalizeSlotId(slotId);
             lock (_gate)
             {
+                EnsureLegacyCaseGroupsMigrated();
                 return File.Exists(GetPath(slotId)) || FindLegacyPath(slotId) != null;
             }
         }
@@ -49,7 +51,15 @@ namespace StealEveryGem.Core.Save
             lock (_gate)
             {
                 Directory.CreateDirectory(_directory);
+                EnsureLegacyCaseGroupsMigrated();
+
                 string path = GetPath(slotId);
+                string? legacyPath = FindLegacyPath(slotId);
+                if (legacyPath != null && !File.Exists(path))
+                {
+                    File.Move(legacyPath, path);
+                }
+
                 string temporaryPath = path + ".tmp";
                 File.WriteAllText(temporaryPath, envelopeJson, Utf8NoBom);
                 File.Move(temporaryPath, path, true);
@@ -61,6 +71,7 @@ namespace StealEveryGem.Core.Save
             slotId = SaveNaming.NormalizeSlotId(slotId);
             lock (_gate)
             {
+                EnsureLegacyCaseGroupsMigrated();
                 string path = GetPath(slotId);
                 if (!File.Exists(path))
                 {
@@ -81,6 +92,7 @@ namespace StealEveryGem.Core.Save
             slotId = SaveNaming.NormalizeSlotId(slotId);
             lock (_gate)
             {
+                EnsureLegacyCaseGroupsMigrated();
                 DeleteIfExists(GetPath(slotId));
                 if (Directory.Exists(_directory))
                 {
@@ -101,6 +113,7 @@ namespace StealEveryGem.Core.Save
         {
             lock (_gate)
             {
+                EnsureLegacyCaseGroupsMigrated();
                 var result = new List<string>();
                 var seen = new HashSet<string>(StringComparer.Ordinal);
                 if (!Directory.Exists(_directory))
@@ -124,6 +137,100 @@ namespace StealEveryGem.Core.Save
 
                 result.Sort(StringComparer.Ordinal);
                 return result;
+            }
+        }
+
+        private void EnsureLegacyCaseGroupsMigrated()
+        {
+            if (_legacyMigrationComplete)
+            {
+                return;
+            }
+
+            _legacyMigrationComplete = true;
+            if (!Directory.Exists(_directory))
+            {
+                return;
+            }
+
+            string[] files = Directory.GetFiles(_directory, "*.json", SearchOption.TopDirectoryOnly);
+            var groups = new Dictionary<string, List<KeyValuePair<string, string>>>(StringComparer.Ordinal);
+            for (int i = 0; i < files.Length; i++)
+            {
+                string name = Path.GetFileNameWithoutExtension(files[i]);
+                if (!SaveNaming.IsValidSlotId(name))
+                {
+                    continue;
+                }
+
+                string canonicalName = SaveNaming.NormalizeSlotId(name);
+                if (!groups.TryGetValue(canonicalName, out List<KeyValuePair<string, string>>? group))
+                {
+                    group = new List<KeyValuePair<string, string>>();
+                    groups.Add(canonicalName, group);
+                }
+
+                group.Add(new KeyValuePair<string, string>(name, files[i]));
+            }
+
+            foreach (KeyValuePair<string, List<KeyValuePair<string, string>>> pair in groups)
+            {
+                List<KeyValuePair<string, string>> group = pair.Value;
+                if (group.Count <= 1)
+                {
+                    continue;
+                }
+
+                group.Sort((left, right) => string.CompareOrdinal(left.Key, right.Key));
+                string canonicalName = pair.Key;
+                bool hasCanonicalFile = false;
+                for (int i = 0; i < group.Count; i++)
+                {
+                    if (string.Equals(group[i].Key, canonicalName, StringComparison.Ordinal))
+                    {
+                        hasCanonicalFile = true;
+                        break;
+                    }
+                }
+
+                int startIndex = 0;
+                if (!hasCanonicalFile)
+                {
+                    string canonicalPath = GetPath(canonicalName);
+                    if (!File.Exists(canonicalPath))
+                    {
+                        File.Move(group[0].Value, canonicalPath);
+                    }
+
+                    startIndex = 1;
+                }
+
+                int suffix = 1;
+                for (int i = startIndex; i < group.Count; i++)
+                {
+                    if (string.Equals(group[i].Key, canonicalName, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    string migratedName = FindAvailableLegacyMigrationName(canonicalName, ref suffix);
+                    File.Move(group[i].Value, GetPath(migratedName));
+                }
+            }
+        }
+
+        private string FindAvailableLegacyMigrationName(string canonicalName, ref int suffix)
+        {
+            while (true)
+            {
+                string suffixText = "-legacy-" + suffix.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                int baseLength = Math.Min(canonicalName.Length, 64 - suffixText.Length);
+                string candidate = canonicalName.Substring(0, baseLength) + suffixText;
+                suffix++;
+                if (SaveNaming.IsValidSlotId(candidate) && !File.Exists(GetPath(candidate)))
+                {
+                    return candidate;
+                }
             }
         }
 
