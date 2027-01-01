@@ -9,18 +9,22 @@
 - Extracted all 38 achievement names/descriptions and high-confidence mechanics evidence into `docs/TARGET_MECHANICS_MATRIX.md`.
 - Confirmed core structure: three chambers (1M/10M/100M), fifteen gem types, nine tools, 44 loot bags, FACETS carat upgrades, rare gems, geodes, intake bells, floor chutes, phantoms/drones, floor fences, lift, teleport buttons, solo/coop leaderboards, and 38 achievements.
 - Unity Hub sign-in/deep-link was repaired by registering the AppImage `unityhub://` handler; Unity Personal entitlement/license is now provisioned locally.
+- Unity 7000.0.0b2 batchmode compile now exits 0.
+- Linux development player build now succeeds through `Tools/unity_batch.sh build-linux`; output is `Builds/Linux/StealEveryGem.x86_64` and the player data payload is about 423 MB before compression/packaging.
+- Bloodshot `verify copper_relay` is CLEAN in the pinned Ubuntu 24.04/Clang 20/FFmpeg 8.1/wgpu-native Docker environment.
 - Launched 12 independent research/design subagents covering mechanics, economy, visuals, UI, Unity architecture, large-scale rendering, Bloodshot, audio, multiplayer, content, QA, and creative direction.
-- Began Unity 7000.0.0b2 Linux editor installation.
-- Began Ubuntu 24.04/Clang 20/FFmpeg 8.1/wgpu-native Bloodshot Docker environment.
+- Launched 8 targeted deep-research agents for community/video evidence, economy inference, FACETS, machine systems, Unity 7 beta APIs, procedural art, and procedural audio.
+- Launched 8 independent implementation-spike agents for gem rendering, vault architecture, player feel, economy, audio synthesis, cinematics, UI, and QA harness on isolated branches.
+- Core-foundation implementation is in progress on its own branch ahead of the staged 12-lane implementation fan-out.
 
 ### Current priorities
 
-1. Validate Unity editor licensing/activation and batchmode compile path.
-2. Validate Bloodshot `copper_relay` or `celadon` in Docker.
-3. Commit a compilable Unity 7 project skeleton.
-4. Implement deterministic virtual-gem ledger and scalable visual-density prototype.
-5. Implement first playable loop: move/look → gather → fill bag → fence → money → black-market upgrade.
-6. Build first-pass vault environment matching the observed fantasy without copying assets.
+1. Integrate `feature/core-foundation` once pushed, validate compile/tests/build, and repair contract issues immediately.
+2. Integrate the best implementation-spike branches into a coherent first playable rather than accepting every spike wholesale.
+3. Implement deterministic virtual-gem ledger and scalable visual-density prototype.
+4. Implement first playable loop: move/look → gather → fill bag → fence → money → black-market upgrade.
+5. Build first-pass vault environment matching the observed fantasy without copying assets.
+6. Produce original Bloodshot cinematic/media source and verify it in Docker.
 7. Integrate research outputs into balance/content backlog.
 
 ### Brutally honest initial risk register
