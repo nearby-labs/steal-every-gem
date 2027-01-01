@@ -52,12 +52,7 @@ namespace StealEveryGem.Core.Save
                 string path = GetPath(slotId);
                 string temporaryPath = path + ".tmp";
                 File.WriteAllText(temporaryPath, envelopeJson, Utf8NoBom);
-                if (File.Exists(path))
-                {
-                    File.Delete(path);
-                }
-
-                File.Move(temporaryPath, path);
+                File.Move(temporaryPath, path, true);
             }
         }
 
