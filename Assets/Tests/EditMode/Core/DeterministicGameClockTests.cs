@@ -49,6 +49,21 @@ namespace StealEveryGem.Tests.Core
             Assert.AreEqual(60, incremental.FixedStepIndex);
         }
 
+
+        [Test]
+        public void DecimalBoundaryAdvance_EmitsExpectedStepsAndRestores()
+        {
+            var clock = new DeterministicGameClock(0.02);
+
+            int steps = clock.Advance(1.18);
+
+            Assert.AreEqual(59, steps);
+            GameClockState state = clock.CaptureState();
+            Assert.Less(state.FixedAccumulator, state.FixedDeltaTime);
+            var restored = new DeterministicGameClock(0.02);
+            Assert.DoesNotThrow(() => restored.RestoreState(state));
+        }
+
         [Test]
         public void BoundaryRemainder_IsPreservedForFutureTicks()
         {

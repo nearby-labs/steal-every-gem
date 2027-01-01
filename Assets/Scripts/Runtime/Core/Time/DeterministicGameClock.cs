@@ -66,15 +66,17 @@ namespace StealEveryGem.Core.Time
             ScaledTime += DeltaTime;
             _fixedAccumulator += DeltaTime;
 
-            int steps = (int)Math.Floor(_fixedAccumulator / FixedDeltaTime);
+            double exactSteps = _fixedAccumulator / FixedDeltaTime;
+            double nearestWholeStep = Math.Round(exactSteps);
+            if (Math.Abs(exactSteps - nearestWholeStep) <= 1e-12)
+            {
+                exactSteps = nearestWholeStep;
+            }
+
+            int steps = (int)Math.Floor(exactSteps);
             if (steps > 0)
             {
                 _fixedAccumulator -= steps * FixedDeltaTime;
-                if (_fixedAccumulator < 0.0 && _fixedAccumulator > -FixedDeltaTime * 1e-9)
-                {
-                    _fixedAccumulator = 0.0;
-                }
-
                 FixedStepIndex += steps;
             }
 
@@ -110,15 +112,20 @@ namespace StealEveryGem.Core.Time
             ValidateFiniteNonNegative(state.DeltaTime, nameof(state.DeltaTime));
             ValidateFiniteNonNegative(state.UnscaledDeltaTime, nameof(state.UnscaledDeltaTime));
             ValidateFiniteNonNegative(state.TimeScale, nameof(state.TimeScale));
-            ValidateFiniteNonNegative(state.FixedAccumulator, nameof(state.FixedAccumulator));
+            if (!IsFinite(state.FixedAccumulator))
+            {
+                throw new ArgumentOutOfRangeException(nameof(state.FixedAccumulator), "Fixed accumulator must be finite.");
+            }
+
             if (!IsFinite(state.FixedDeltaTime) || state.FixedDeltaTime <= 0.0)
             {
                 throw new ArgumentOutOfRangeException(nameof(state.FixedDeltaTime), "Fixed delta must be finite and positive.");
             }
 
-            if (state.TickIndex < 0 || state.FixedStepIndex < 0 || state.FixedAccumulator >= state.FixedDeltaTime)
+            double tolerance = state.FixedDeltaTime * 1e-9;
+            if (state.TickIndex < 0 || state.FixedStepIndex < 0 || state.FixedAccumulator < -tolerance || state.FixedAccumulator >= state.FixedDeltaTime)
             {
-                throw new ArgumentOutOfRangeException(nameof(state), "Clock tick indices must be non-negative and the fixed accumulator must be smaller than the fixed delta.");
+                throw new ArgumentOutOfRangeException(nameof(state), "Clock tick indices must be non-negative and the fixed accumulator must be within one fixed step boundary tolerance.");
             }
 
             TickIndex = state.TickIndex;
