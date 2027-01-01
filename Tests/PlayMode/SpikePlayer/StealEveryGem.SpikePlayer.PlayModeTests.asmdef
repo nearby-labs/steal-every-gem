@@ -1,0 +1,19 @@
+{
+  "name": "StealEveryGem.SpikePlayer.PlayModeTests",
+  "rootNamespace": "StealEveryGem.Tests.SpikePlayer",
+  "references": [
+    "StealEveryGem.Runtime",
+    "Unity.InputSystem",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "autoReferenced": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "noEngineReferences": false
+}
