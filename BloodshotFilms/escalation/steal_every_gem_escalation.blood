@@ -1,0 +1,738 @@
+/// Steal Every Gem — Escalation. An original 18-second cinematic spike following one thief
+/// from bare hands to industrial automation across three impossible gem chambers.
+/// Stage coordinates: 960 x 540 points. All geometry, typography, motion and sound are procedural.
+namespace bloodshot.steal_every_gem_escalation
+
+priv const INK: ui.Color = ui.Color.srgb(4u8, 7u8, 12u8, 1.0)
+priv const VOID: ui.Color = ui.Color.srgb(2u8, 3u8, 6u8, 1.0)
+priv const WALL: ui.Color = ui.Color.srgb(8u8, 38u8, 47u8, 1.0)
+priv const WALL_DARK: ui.Color = ui.Color.srgb(5u8, 20u8, 28u8, 1.0)
+priv const BRASS: ui.Color = ui.Color.srgb(199u8, 143u8, 67u8, 1.0)
+priv const BRASS_DIM: ui.Color = ui.Color.srgb(104u8, 76u8, 42u8, 1.0)
+priv const PAPER: ui.Color = ui.Color.srgb(244u8, 238u8, 218u8, 1.0)
+priv const MUTED: ui.Color = ui.Color.srgb(184u8, 207u8, 205u8, 1.0)
+priv const THIEF: ui.Color = ui.Color.srgb(7u8, 10u8, 16u8, 1.0)
+priv const VISOR: ui.Color = ui.Color.srgb(159u8, 236u8, 255u8, 1.0)
+priv const SAPPHIRE: ui.Color = ui.Color.srgb(42u8, 116u8, 255u8, 1.0)
+priv const EMERALD: ui.Color = ui.Color.srgb(39u8, 205u8, 118u8, 1.0)
+priv const AMETHYST: ui.Color = ui.Color.srgb(156u8, 82u8, 235u8, 1.0)
+priv const RUBY: ui.Color = ui.Color.srgb(238u8, 55u8, 83u8, 1.0)
+priv const DIAMOND: ui.Color = ui.Color.srgb(220u8, 247u8, 255u8, 1.0)
+priv const TOPAZ: ui.Color = ui.Color.srgb(255u8, 151u8, 45u8, 1.0)
+priv const CYAN: ui.Color = ui.Color.srgb(63u8, 220u8, 225u8, 1.0)
+priv const HOARD: ui.Color = ui.Color.srgb(69u8, 220u8, 105u8, 1.0)
+priv const RED_LODE: ui.Color = ui.Color.srgb(255u8, 55u8, 96u8, 1.0)
+priv const WHITE: ui.Color = ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
+
+priv const TAU: f32 = 6.2831855
+priv const W: f32 = 960.0
+priv const H: f32 = 540.0
+priv const CX: f32 = 480.0
+
+priv const CUT_VAULT_MS: u64 = 3000
+priv const CUT_HANDS_MS: u64 = 6500
+priv const CUT_MACHINE_MS: u64 = 10000
+priv const CUT_DESCENT_MS: u64 = 13500
+priv const CUT_TITLE_MS: u64 = 16000
+priv const END_MS: u64 = 18000
+
+priv fn pt(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }
+
+priv fn lerp_f(a: f32, b: f32, u: f32) -> f32 { a + (b - a) * ui.clamp01(u) }
+
+priv fn time_ms(ms_value: u64) -> u64 { bloodshot.ms(ms_value) }
+
+priv fn clock() -> bloodshot.BeatGrid { bloodshot.BeatGrid.new(120.0) }
+
+priv fn fade_inout(t: u64, start_ms: u64, end_ms: u64, fade_ms: u64) -> f32 {
+    let a = bloodshot.ease_window(t, time_ms(start_ms), time_ms(fade_ms))
+    let out_start: u64 = if end_ms > fade_ms { end_ms - fade_ms } else { 0 }
+    let b = bloodshot.ease_window(t, time_ms(out_start), time_ms(fade_ms))
+    a * (1.0 - b)
+}
+
+priv fn ellipse(mut stage: bloodshot.Stage, cx: f32, cy: f32, rx: f32, ry: f32, ink: ui.Color, alpha: f32) {
+    if rx <= 0.01 || ry <= 0.01 || alpha <= 0.002 { return }
+    let pts: [ui.canvas.Pt; 32] = [pt(0.0, 0.0); 32]
+    for i in 0..32 {
+        let a = TAU * i.to_f32() / 32.0
+        pts[i] = pt(cx + std.f32.cos(a) * rx, cy + std.f32.sin(a) * ry)
+    }
+    stage.fill_polygon(pts, ink, alpha)
+}
+
+priv fn segment(mut stage: bloodshot.Stage, x0: f32, y0: f32, x1: f32, y1: f32, width: f32, ink: ui.Color, alpha: f32) {
+    let dx = x1 - x0
+    let dy = y1 - y0
+    let len = std.f32.sqrt(dx * dx + dy * dy)
+    if len <= 0.01 || width <= 0.01 || alpha <= 0.002 { return }
+    let nx = (0.0 - dy) / len * width * 0.5
+    let ny = dx / len * width * 0.5
+    stage.fill_polygon([
+        pt(x0 + nx, y0 + ny), pt(x1 + nx, y1 + ny),
+        pt(x1 - nx, y1 - ny), pt(x0 - nx, y0 - ny),
+    ], ink, alpha)
+}
+
+priv fn rect_poly(mut stage: bloodshot.Stage, x: f32, y: f32, w: f32, h: f32, ink: ui.Color, alpha: f32) {
+    if w <= 0.01 || h <= 0.01 || alpha <= 0.002 { return }
+    stage.fill_polygon([pt(x, y), pt(x + w, y), pt(x + w, y + h), pt(x, y + h)], ink, alpha)
+}
+
+priv fn gem_color(ix: u64, salt: u64) -> ui.Color {
+    let pick = (ix + salt * 3u64) % 5u64
+    if pick == 0u64 { return SAPPHIRE }
+    if pick == 1u64 { return EMERALD }
+    if pick == 2u64 { return AMETHYST }
+    if pick == 3u64 { return RUBY }
+    DIAMOND
+}
+
+priv fn machine_gem_color(ix: u64) -> ui.Color {
+    let pick = ix % 4u64
+    if pick == 0u64 { return TOPAZ }
+    if pick == 1u64 { return CYAN }
+    if pick == 2u64 { return HOARD }
+    RED_LODE
+}
+
+priv fn gem(mut stage: bloodshot.Stage, cx: f32, cy: f32, r: f32, rot: f32, ink: ui.Color, alpha: f32) {
+    if r <= 0.05 || alpha <= 0.002 { return }
+    let pts: [ui.canvas.Pt; 6] = [pt(0.0, 0.0); 6]
+    for k in 0..6 {
+        let a = rot + TAU * k.to_f32() / 6.0
+        let rr: f32 = if k % 2 == 0 { r } else { r * 0.78 }
+        pts[k] = pt(cx + std.f32.cos(a) * rr * 1.08, cy + std.f32.sin(a) * rr * 0.84)
+    }
+    stage.fill_polygon(pts, ink, alpha)
+    let glint = bloodshot.mix_color(ink, WHITE, 0.68)
+    stage.fill_polygon([
+        pt(cx - r * 0.34, cy - r * 0.32), pt(cx + r * 0.10, cy - r * 0.55),
+        pt(cx + r * 0.34, cy - r * 0.12), pt(cx - r * 0.05, cy + r * 0.02),
+    ], glint, alpha * 0.46)
+}
+
+priv fn quad_light(mut stage: bloodshot.Stage, x0: f32, y0: f32, x1: f32, y1: f32, x2: f32, y2: f32, x3: f32, y3: f32, ink: ui.Color, alpha: f32) {
+    let clear = bloodshot.with_alpha(ink, 0.0)
+    stage.fill_quad_gradient(
+        [pt(x0, y0), pt(x1, y1), pt(x2, y2), pt(x3, y3)],
+        [bloodshot.with_alpha(ink, alpha), bloodshot.with_alpha(ink, alpha * 0.42), clear, clear],
+        1.0,
+    )
+}
+
+priv fn centered(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, text: str, y: f32, size_pt: f32, face: u8, ink: ui.Color, alpha: f32) {
+    if alpha <= 0.003 || text.len == 0 { return }
+    let x = CX - bloodshot.text_w(text, size_pt, face) * 0.5
+    bloodshot.draw_text(mut v, mut stage, key, text, bloodshot.TextSpec {
+        x, y, size_pt, face, ink: bloodshot.with_alpha(ink, alpha)
+    })
+}
+
+priv fn rise_centered(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, text: str, y: f32, size_pt: f32, face: u8, ink: ui.Color, progress: f32) {
+    if progress <= 0.003 || text.len == 0 { return }
+    let x = CX - bloodshot.text_w(text, size_pt, face) * 0.5
+    bloodshot.draw_masked_rise(mut v, mut stage, key, text, bloodshot.MaskedRiseSpec {
+        x, y, size_pt, face, ink, progress, lift_pt: size_pt * 0.9
+    })
+}
+
+priv fn draw_thief(mut stage: bloodshot.Stage, x: f32, y: f32, s: f32, alpha: f32, stride: f32) {
+    if alpha <= 0.002 || s <= 0.01 { return }
+    let sway = std.f32.sin(stride * TAU) * 2.2 * s
+    // Boots and legs.
+    segment(mut stage, x - 5.0*s, y + 8.0*s, x - 9.0*s + sway, y + 26.0*s, 5.0*s, THIEF, alpha)
+    segment(mut stage, x + 5.0*s, y + 8.0*s, x + 9.0*s - sway, y + 26.0*s, 5.0*s, THIEF, alpha)
+    // Long angular coat.
+    stage.fill_polygon([
+        pt(x - 11.0*s, y - 13.0*s), pt(x + 11.0*s, y - 13.0*s),
+        pt(x + 15.0*s, y + 15.0*s), pt(x + 5.0*s, y + 21.0*s),
+        pt(x, y + 16.0*s), pt(x - 5.0*s, y + 21.0*s), pt(x - 15.0*s, y + 15.0*s),
+    ], THIEF, alpha)
+    // Hood and mask.
+    stage.fill_polygon([
+        pt(x, y - 30.0*s), pt(x + 12.0*s, y - 21.0*s), pt(x + 10.0*s, y - 9.0*s),
+        pt(x, y - 4.0*s), pt(x - 10.0*s, y - 9.0*s), pt(x - 12.0*s, y - 21.0*s),
+    ], THIEF, alpha)
+    // Cyan visor slit, deliberately geometric rather than a copied character face.
+    stage.fill_polygon([
+        pt(x - 6.0*s, y - 18.0*s), pt(x + 6.0*s, y - 18.0*s),
+        pt(x + 4.0*s, y - 15.0*s), pt(x - 4.0*s, y - 15.0*s),
+    ], VISOR, alpha * 0.9)
+    // Arms.
+    segment(mut stage, x - 10.0*s, y - 8.0*s, x - 19.0*s - sway * 0.4, y + 8.0*s, 4.2*s, THIEF, alpha)
+    segment(mut stage, x + 10.0*s, y - 8.0*s, x + 19.0*s + sway * 0.4, y + 8.0*s, 4.2*s, THIEF, alpha)
+}
+
+priv fn draw_hand(mut stage: bloodshot.Stage, x: f32, y: f32, s: f32, grab: f32, alpha: f32) {
+    let glove = ui.Color.srgb(12u8, 18u8, 27u8, 1.0)
+    let edge = ui.Color.srgb(31u8, 48u8, 62u8, 1.0)
+    // Cuff and palm.
+    rect_poly(mut stage, x - 20.0*s, y - 27.0*s, 40.0*s, 15.0*s, THIEF, alpha)
+    segment(mut stage, x - 20.0*s, y - 13.0*s, x + 20.0*s, y - 13.0*s, 1.8*s, BRASS_DIM, alpha)
+    stage.fill_polygon([
+        pt(x - 18.0*s, y - 14.0*s), pt(x + 16.0*s, y - 15.0*s),
+        pt(x + 22.0*s, y + 6.0*s), pt(x + 9.0*s, y + 20.0*s),
+        pt(x - 14.0*s, y + 18.0*s), pt(x - 23.0*s, y + 3.0*s),
+    ], glove, alpha)
+    // Four separated fingers remain visible while closing around the stones.
+    for f in 0..4 {
+        let u = f.to_f32()
+        let fx = x - 13.0*s + u * 9.0*s
+        let pinch = (u - 1.5) * grab * 3.0*s
+        let tip_x = fx + 2.0*s - pinch
+        let tip_y = y + (30.0 - grab * 5.0)*s
+        segment(mut stage, fx, y + 5.0*s, tip_x, tip_y, 5.8*s, glove, alpha)
+        segment(mut stage, fx + 1.2*s, y + 7.0*s, tip_x + 0.8*s, tip_y - 1.0*s, 1.1*s, edge, alpha * 0.95)
+        ellipse(mut stage, tip_x, tip_y, 2.7*s, 2.1*s, edge, alpha * 0.72)
+    }
+    // Opposed thumb, angled into the fist rather than merged into the palm.
+    segment(mut stage, x - 19.0*s, y - 1.0*s, x - 34.0*s + grab*7.0*s, y + (18.0 - grab*3.0)*s, 7.0*s, glove, alpha)
+    segment(mut stage, x - 22.0*s, y + 2.0*s, x - 33.0*s + grab*7.0*s, y + (16.0 - grab*3.0)*s, 1.3*s, edge, alpha * 0.9)
+    // Brass knuckle glints sell the black glove without copying any reference design.
+    for f in 0..4 {
+        let fx = x - 13.0*s + f.to_f32() * 9.0*s
+        segment(mut stage, fx - 2.0*s, y + 5.0*s, fx + 3.0*s, y + 5.0*s, 1.2*s, BRASS_DIM, alpha * 0.8)
+    }
+}
+
+priv fn draw_bag(mut stage: bloodshot.Stage, x: f32, y: f32, s: f32, fill: f32, alpha: f32) {
+    let bulge = 1.0 + fill * 0.22
+    stage.fill_polygon([
+        pt(x - 24.0*s*bulge, y - 8.0*s), pt(x + 24.0*s*bulge, y - 8.0*s),
+        pt(x + 30.0*s*bulge, y + 33.0*s), pt(x + 17.0*s, y + 43.0*s),
+        pt(x - 17.0*s, y + 43.0*s), pt(x - 30.0*s*bulge, y + 33.0*s),
+    ], ui.Color.srgb(38u8, 29u8, 23u8, 1.0), alpha)
+    segment(mut stage, x - 18.0*s, y - 10.0*s, x + 18.0*s, y - 10.0*s, 5.0*s, BRASS, alpha)
+    let shine = bloodshot.mix_color(TOPAZ, WHITE, 0.22)
+    gem(mut stage, x - 6.0*s, y - 13.0*s, 5.0*s, 0.2, shine, alpha * fill)
+    gem(mut stage, x + 8.0*s, y - 12.0*s, 4.0*s, 0.8, SAPPHIRE, alpha * fill)
+}
+
+priv fn draw_bucket(mut stage: bloodshot.Stage, x: f32, y: f32, s: f32, alpha: f32) {
+    stage.fill_polygon([
+        pt(x - 28.0*s, y - 12.0*s), pt(x + 28.0*s, y - 12.0*s),
+        pt(x + 20.0*s, y + 30.0*s), pt(x - 20.0*s, y + 30.0*s),
+    ], BRASS_DIM, alpha)
+    stage.fill_polygon([
+        pt(x - 24.0*s, y - 9.0*s), pt(x + 24.0*s, y - 9.0*s),
+        pt(x + 18.0*s, y + 25.0*s), pt(x - 18.0*s, y + 25.0*s),
+    ], ui.Color.srgb(23u8, 25u8, 28u8, 1.0), alpha)
+    segment(mut stage, x - 28.0*s, y - 12.0*s, x - 36.0*s, y - 34.0*s, 3.0*s, BRASS, alpha)
+    segment(mut stage, x - 36.0*s, y - 34.0*s, x + 36.0*s, y - 34.0*s, 3.0*s, BRASS, alpha)
+    segment(mut stage, x + 36.0*s, y - 34.0*s, x + 28.0*s, y - 12.0*s, 3.0*s, BRASS, alpha)
+}
+
+priv fn draw_vac(mut stage: bloodshot.Stage, x: f32, y: f32, s: f32, alpha: f32) {
+    // Backpack canister, reinforced edges, hose and flared nozzle.
+    let shell = ui.Color.srgb(20u8, 34u8, 45u8, 1.0)
+    stage.fill_polygon([
+        pt(x - 18.0*s, y - 42.0*s), pt(x + 16.0*s, y - 45.0*s),
+        pt(x + 22.0*s, y + 8.0*s), pt(x + 14.0*s, y + 14.0*s),
+        pt(x - 17.0*s, y + 12.0*s), pt(x - 23.0*s, y + 4.0*s),
+    ], shell, alpha)
+    segment(mut stage, x - 18.0*s, y - 42.0*s, x - 23.0*s, y + 4.0*s, 2.0*s, BRASS_DIM, alpha)
+    segment(mut stage, x + 16.0*s, y - 45.0*s, x + 22.0*s, y + 8.0*s, 2.0*s, BRASS_DIM, alpha)
+    segment(mut stage, x - 18.0*s, y - 42.0*s, x + 16.0*s, y - 45.0*s, 2.0*s, BRASS, alpha)
+    rect_poly(mut stage, x - 12.0*s, y - 34.0*s, 27.0*s, 16.0*s, CYAN, alpha * 0.78)
+    for k in 0..3 {
+        let gx = x - 6.0*s + k.to_f32() * 7.0*s
+        segment(mut stage, gx, y - 33.0*s, gx, y - 19.0*s, 1.0*s, INK, alpha * 0.65)
+    }
+    ellipse(mut stage, x, y + 10.0*s, 15.0*s, 5.0*s, BRASS_DIM, alpha)
+    segment(mut stage, x + 13.0*s, y - 15.0*s, x + 48.0*s, y + 4.0*s, 9.0*s, BRASS_DIM, alpha)
+    segment(mut stage, x + 13.0*s, y - 17.0*s, x + 48.0*s, y + 2.0*s, 2.0*s, BRASS, alpha)
+    stage.fill_polygon([
+        pt(x + 44.0*s, y - 4.0*s), pt(x + 77.0*s, y + 6.0*s),
+        pt(x + 78.0*s, y + 19.0*s), pt(x + 43.0*s, y + 14.0*s),
+    ], BRASS, alpha)
+    segment(mut stage, x + 48.0*s, y + 5.0*s, x + 75.0*s, y + 13.0*s, 2.0*s, PAPER, alpha * 0.28)
+}
+
+priv fn draw_net(mut stage: bloodshot.Stage, x: f32, y: f32, w: f32, h: f32, alpha: f32) {
+    if w <= 1.0 || h <= 1.0 { return }
+    // Weighted border.
+    segment(mut stage, x, y, x + w, y, 3.0, BRASS, alpha)
+    segment(mut stage, x + w, y, x + w, y + h, 3.0, BRASS, alpha)
+    segment(mut stage, x + w, y + h, x, y + h, 3.0, BRASS, alpha)
+    segment(mut stage, x, y + h, x, y, 3.0, BRASS, alpha)
+    // Original woven diamond mesh.
+    for i in 1..5 {
+        let u = i.to_f32() / 5.0
+        segment(mut stage, x + w*u, y, x, y + h*u, 1.4, MUTED, alpha * 0.72)
+        segment(mut stage, x + w*u, y, x + w, y + h*(1.0-u), 1.4, MUTED, alpha * 0.72)
+    }
+    for i in 0..4 {
+        let u = i.to_f32() / 3.0
+        ellipse(mut stage, x + w*u, y + h, 4.0, 4.0, BRASS, alpha)
+    }
+}
+
+priv fn draw_lance(mut stage: bloodshot.Stage, x: f32, y: f32, s: f32, alpha: f32) {
+    segment(mut stage, x - 100.0*s, y, x + 52.0*s, y, 13.0*s, BRASS_DIM, alpha)
+    segment(mut stage, x - 96.0*s, y - 2.0*s, x + 45.0*s, y - 2.0*s, 3.0*s, BRASS, alpha)
+    stage.fill_polygon([
+        pt(x + 48.0*s, y - 13.0*s), pt(x + 85.0*s, y - 22.0*s),
+        pt(x + 85.0*s, y + 22.0*s), pt(x + 48.0*s, y + 13.0*s),
+    ], BRASS, alpha)
+    ellipse(mut stage, x - 98.0*s, y, 12.0*s, 12.0*s, ui.Color.srgb(18u8, 22u8, 27u8, 1.0), alpha)
+}
+
+priv fn draw_drone(mut stage: bloodshot.Stage, x: f32, y: f32, s: f32, alpha: f32, phase: f32) {
+    let bob = std.f32.sin(phase * TAU) * 2.0 * s
+    let yy = y + bob
+    rect_poly(mut stage, x - 8.0*s, yy - 5.0*s, 16.0*s, 10.0*s, ui.Color.srgb(18u8, 23u8, 30u8, 1.0), alpha)
+    ellipse(mut stage, x, yy, 3.2*s, 3.2*s, CYAN, alpha)
+    segment(mut stage, x - 19.0*s, yy - 6.0*s, x + 19.0*s, yy - 6.0*s, 2.2*s, BRASS, alpha)
+    ellipse(mut stage, x - 20.0*s, yy - 6.0*s, 6.0*s, 1.8*s, MUTED, alpha * 0.7)
+    ellipse(mut stage, x + 20.0*s, yy - 6.0*s, 6.0*s, 1.8*s, MUTED, alpha * 0.7)
+    segment(mut stage, x, yy + 5.0*s, x, yy + 15.0*s, 1.6*s, BRASS_DIM, alpha)
+    rect_poly(mut stage, x - 6.0*s, yy + 14.0*s, 12.0*s, 8.0*s, BRASS_DIM, alpha)
+}
+
+priv fn draw_bed(mut stage: bloodshot.Stage, t: u64, y0: f32, y1: f32, progress: f32, cx_hole: f32, hole_r: f32, salt: u64) {
+    let rows: u64 = 5
+    let cols: u64 = 15
+    for row in 0..rows {
+        for col in 0..cols {
+            let ix = row * cols + col + salt
+            let jitter = ((ix * 37u64) % 23u64).to_f32() / 23.0
+            let x = 42.0 + col.to_f32() * 62.0 + (row % 2).to_f32() * 24.0 + jitter * 12.0
+            let yy = y0 + row.to_f32() * (y1 - y0) / 4.0 + std.f32.sin(t.to_f32() * 0.000000004 + ix.to_f32()) * 2.0
+            let dx = x - cx_hole
+            let dy = yy - (y0 + y1) * 0.5
+            let dist = std.f32.sqrt(dx*dx + dy*dy)
+            let removed = progress > 0.02 && dist < hole_r * progress
+            if !removed {
+                let c = gem_color(ix, salt)
+                gem(mut stage, x, yy, 13.0 + jitter * 5.0, ix.to_f32() * 0.37, c, 0.96)
+            }
+        }
+    }
+}
+
+priv fn draw_flying_gems(mut stage: bloodshot.Stage, t: u64, start_ms: u64, duration_ms: u64, x0: f32, y0: f32, cx: f32, cy: f32, x1: f32, y1: f32, count: u64, size: f32, salt: u64) {
+    let span = time_ms(duration_ms).to_f32() / 1000000.0
+    let now = bloodshot.secs(t) - bloodshot.secs(time_ms(start_ms))
+    if now < 0.0 { return }
+    let cycles = now / span
+    for i in 0..count {
+        let q = cycles * 1.35 - i.to_f32() * 0.055
+        if q > 0.0 && q < 1.0 {
+            let u = q
+            let v = 1.0 - u
+            let x = v*v*x0 + 2.0*v*u*cx + u*u*x1
+            let y = v*v*y0 + 2.0*v*u*cy + u*u*y1
+            gem(mut stage, x, y, size * (1.0 - u * 0.35), i.to_f32() * 0.71 + u * 5.0, gem_color(i, salt), 0.95)
+        }
+    }
+}
+
+priv fn caption_plate(mut stage: bloodshot.Stage, x: f32, y: f32, w: f32, h: f32, alpha: f32) {
+    rect_poly(mut stage, x, y, w, h, VOID, alpha)
+}
+
+priv fn draw_act_vault(mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: u64) {
+    let enter = bloodshot.curve_window(t, time_ms(120), time_ms(980), bloodshot.Ease.whip())
+    let pulse = bloodshot.flash(t, time_ms(2700), time_ms(420))
+    let cx = CX
+    let cy = 286.0
+    let rx = 332.0 * (0.82 + 0.18 * enter)
+    let ry = 186.0 * (0.82 + 0.18 * enter)
+
+    quad_light(mut stage, 405.0, -20.0, 555.0, -20.0, 650.0, 540.0, 310.0, 540.0, CYAN, 0.10 + 0.10*enter)
+    ellipse(mut stage, cx, cy, rx + 20.0, ry + 18.0, BRASS_DIM, 0.72 * enter)
+    ellipse(mut stage, cx, cy, rx + 8.0, ry + 8.0, BRASS, 0.74 * enter)
+    ellipse(mut stage, cx, cy, rx, ry, WALL_DARK, 0.95 * enter)
+
+    // Circular impossibly dense sapphire/emerald fill, generated from a golden-angle lattice.
+    for i in 0..104 {
+        let frac = std.f32.sqrt((((i * 41u64) % 104u64).to_f32() + 0.5) / 104.0)
+        let a = i.to_f32() * 2.3999632
+        let x = cx + std.f32.cos(a) * frac * rx * 0.84
+        let y = cy + std.f32.sin(a) * frac * ry * 0.82
+        let color: ui.Color = if i % 9u64 == 0u64 { EMERALD } else { SAPPHIRE }
+        gem(mut stage, x, y, 8.5 + (i % 5u64).to_f32(), a, color, enter * (0.68 + 0.28 * frac))
+    }
+
+    // Brass rails and vertical shaft structure.
+    for k in 0..9 {
+        let x = 92.0 + k.to_f32() * 97.0
+        segment(mut stage, x, 56.0, x + 24.0, 500.0, 2.0, WALL, 0.36 * enter)
+    }
+    ellipse(mut stage, cx, cy, rx + 30.0 + pulse*8.0, ry + 27.0 + pulse*6.0, bloodshot.mix_color(BRASS, WHITE, pulse), 0.13 + 0.15*pulse)
+
+    draw_thief(mut stage, 480.0, 438.0 - 10.0*enter, 1.10, enter, bloodshot.secs(t) * 0.45)
+    caption_plate(mut stage, 314.0, 42.0, 332.0, 55.0, 0.72 * enter)
+    rise_centered(mut v, mut stage, "vault_line_one", "ONE THIEF", 55.0, 34.0, ui.FACE_BOLD, PAPER, bloodshot.snap_window(t, time_ms(620), time_ms(520)))
+    caption_plate(mut stage, 286.0, 448.0, 388.0, 34.0, 0.86 * enter)
+    rise_centered(mut v, mut stage, "vault_line_two", "BENEATH A MOUNTAIN OF LIGHT", 456.0, 15.0, ui.FACE_MEDIUM, MUTED, bloodshot.snap_window(t, time_ms(1390), time_ms(520)))
+}
+
+priv fn draw_act_hands(mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: u64) {
+    let act0 = CUT_VAULT_MS
+    let enter = bloodshot.snap_window(t, time_ms(act0 + 80), time_ms(420))
+    let grab = bloodshot.snap_window(t, time_ms(act0 + 520), time_ms(500))
+    let flow = bloodshot.ramp(t, time_ms(act0 + 890), time_ms(2380))
+    let contact_flash = bloodshot.flash(t, time_ms(act0 + 1020), time_ms(520))
+
+    rect_poly(mut stage, 0.0, 330.0, W, 210.0, WALL_DARK, 0.92)
+    draw_bed(mut stage, t, 348.0, 520.0, flow, 352.0, 176.0, 11u64)
+
+    // A pale shaft catches the glove and the stones it is about to close around.
+    quad_light(mut stage, 270.0, 0.0, 425.0, 0.0, 520.0, 540.0, 220.0, 540.0, PAPER, 0.06 + contact_flash * 0.10)
+
+    let hand_x = 352.0 + std.f32.sin(bloodshot.secs(t) * 2.0) * 5.0
+    let hand_y = 118.0 + grab * 172.0
+    draw_hand(mut stage, hand_x, hand_y, 2.1, grab, enter)
+    draw_bag(mut stage, 752.0, 248.0, 1.18, flow, 0.98)
+    draw_flying_gems(mut stage, t, act0 + 880, 2380, 358.0, 342.0, 520.0, 92.0, 748.0, 236.0, 20u64, 8.5, 31u64)
+
+    if contact_flash > 0.01 {
+        ellipse(mut stage, hand_x, 342.0, 62.0 + contact_flash*42.0, 28.0 + contact_flash*20.0, DIAMOND, contact_flash * 0.16)
+    }
+
+    let count = 1u64 + (flow * 186.0).to_u64()
+    bloodshot.draw_text(mut v, mut stage, "hands_counter", "+${count} GEMS", bloodshot.TextSpec {
+        x: 46.0, y: 62.0, size_pt: 24.0, face: ui.FACE_TABULAR_MONO, ink: bloodshot.with_alpha(DIAMOND, enter)
+    })
+    caption_plate(mut stage, 292.0, 426.0, 376.0, 82.0, 0.86)
+    rise_centered(mut v, mut stage, "hands_label", "BARE HANDS", 446.0, 31.0, ui.FACE_BOLD, PAPER, bloodshot.snap_window(t, time_ms(act0 + 230), time_ms(520)))
+    centered(mut v, mut stage, "hands_sub", "EVERY FISTFUL COUNTS", 486.0, 13.0, ui.FACE_MEDIUM, MUTED, enter * (1.0 - flow*0.25))
+}
+
+priv fn draw_tool_stream(mut stage: bloodshot.Stage, t: u64, start_ms: u64, idx: u64) {
+    if idx == 0u64 {
+        draw_flying_gems(mut stage, t, start_ms + 80, 720, 300.0, 410.0, 398.0, 230.0, 478.0, 302.0, 9u64, 8.0, 41u64)
+    } else if idx == 1u64 {
+        draw_flying_gems(mut stage, t, start_ms + 60, 720, 360.0, 430.0, 525.0, 210.0, 666.0, 260.0, 15u64, 7.0, 43u64)
+    } else if idx == 2u64 {
+        draw_flying_gems(mut stage, t, start_ms + 70, 720, 210.0, 420.0, 480.0, 150.0, 744.0, 390.0, 15u64, 7.0, 47u64)
+    } else {
+        draw_flying_gems(mut stage, t, start_ms + 40, 720, 220.0, 420.0, 430.0, 160.0, 720.0, 270.0, 25u64, 6.5, 53u64)
+    }
+}
+
+priv fn draw_act_tools(mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: u64) {
+    let span = 875u64
+    let rel = t - time_ms(CUT_HANDS_MS)
+    let idx = std.num.min<u64>(rel / time_ms(span), 3u64)
+    let start_ms = CUT_HANDS_MS + idx * span
+    let local_ns = t - time_ms(start_ms)
+    let local = ui.clamp01(local_ns.to_f32() / time_ms(span).to_f32())
+    let enter = bloodshot.snap_window(t, time_ms(start_ms + 35), time_ms(280))
+    let alpha = 0.45 + 0.55 * enter
+
+    rect_poly(mut stage, 0.0, 338.0, W, 202.0, WALL_DARK, 0.94)
+    draw_bed(mut stage, t, 382.0, 526.0, 0.0, -1000.0, 0.0, 61u64 + idx)
+
+    // A brass progress spine makes the montage read as escalation rather than four unrelated icons.
+    segment(mut stage, 170.0, 72.0, 790.0, 72.0, 2.0, BRASS_DIM, 0.72)
+    for i in 0..4 {
+        let x = 170.0 + i.to_f32() * 206.0
+        let lit: f32 = if i == idx { 1.0 } else { 0.32 }
+        ellipse(mut stage, x, 72.0, 5.0 + lit*2.0, 5.0 + lit*2.0, bloodshot.mix_color(BRASS_DIM, BRASS, lit), alpha)
+    }
+
+    if idx == 0u64 {
+        let swing = bloodshot.curve_window(t, time_ms(start_ms + 100), time_ms(430), bloodshot.Ease.snap())
+        draw_bucket(mut stage, 460.0 - 80.0*(1.0-swing), 286.0 + std.f32.sin(local*TAU)*7.0, 1.65, alpha)
+        centered(mut v, mut stage, "tool_rate0", "A SMALLER LOAD, THEN A LARGER ONE", 118.0, 14.0, ui.FACE_MEDIUM, MUTED, alpha)
+    } else if idx == 1u64 {
+        let pull = 0.5 + 0.5*std.f32.sin(local*TAU*2.0)
+        draw_vac(mut stage, 520.0, 286.0, 1.52, alpha)
+        ellipse(mut stage, 640.0, 310.0, 80.0 + pull*18.0, 34.0 + pull*9.0, CYAN, 0.10*alpha)
+        centered(mut v, mut stage, "tool_rate1", "SUCTION TURNS MOTION INTO A STREAM", 118.0, 14.0, ui.FACE_MEDIUM, MUTED, alpha)
+    } else if idx == 2u64 {
+        let throw_u = bloodshot.curve_window(t, time_ms(start_ms + 80), time_ms(520), bloodshot.Ease.whip())
+        let nx = 170.0 + throw_u * 190.0
+        draw_net(mut stage, nx, 245.0, 350.0, 155.0, alpha)
+        centered(mut v, mut stage, "tool_rate2", "A NET LEARNS THE SHAPE OF THE PIT", 118.0, 14.0, ui.FACE_MEDIUM, MUTED, alpha)
+    } else {
+        let hum = 0.5 + 0.5*std.f32.sin(local*TAU*4.0)
+        draw_lance(mut stage, 505.0, 282.0, 1.42, alpha)
+        stage.fill_polygon([
+            pt(618.0, 247.0), pt(838.0, 210.0), pt(838.0, 354.0), pt(618.0, 317.0),
+        ], bloodshot.with_alpha(CYAN, 0.12 + hum*0.06), alpha)
+        centered(mut v, mut stage, "tool_rate3", "INDUSTRIAL EXTRACTION, HELD IN ONE HAND", 118.0, 14.0, ui.FACE_MEDIUM, MUTED, alpha)
+    }
+    draw_tool_stream(mut stage, t, start_ms, idx)
+
+    let label: str = if idx == 0u64 { "BUCKET" } else if idx == 1u64 { "GEM VAC" } else if idx == 2u64 { "CARGO NET" } else { "TUBE LANCE" }
+    caption_plate(mut stage, 292.0, 426.0, 376.0, 58.0, 0.88)
+    rise_centered(mut v, mut stage, "tool_label${idx}", label, 444.0, 30.0, ui.FACE_BOLD, PAPER, alpha)
+    centered(mut v, mut stage, "tool_kicker", "TOOLS MULTIPLY THE HAND", 58.0, 13.0, ui.FACE_SEMIBOLD, BRASS, 0.9)
+}
+
+priv fn draw_bell(mut stage: bloodshot.Stage, x: f32, y: f32, s: f32, open: f32, alpha: f32) {
+    segment(mut stage, x, 42.0, x, y - 24.0*s, 1.5*s, BRASS_DIM, alpha)
+    stage.fill_polygon([
+        pt(x - 15.0*s, y - 18.0*s), pt(x + 15.0*s, y - 18.0*s),
+        pt(x + 23.0*s, y + 14.0*s), pt(x + 16.0*s, y + 22.0*s),
+        pt(x - 16.0*s, y + 22.0*s), pt(x - 23.0*s, y + 14.0*s),
+    ], bloodshot.mix_color(BRASS_DIM, BRASS, open), alpha)
+    ellipse(mut stage, x, y + 18.0*s, 15.0*s * (0.35 + open*0.65), 6.0*s * (0.35 + open*0.65), CYAN, alpha * open * 0.75)
+}
+
+priv fn draw_act_machine(mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: u64) {
+    let enter = bloodshot.snap_window(t, time_ms(CUT_MACHINE_MS + 80), time_ms(430))
+    let flow = bloodshot.ramp(t, time_ms(CUT_MACHINE_MS + 260), time_ms(3000))
+
+    rect_poly(mut stage, 0.0, 360.0, W, 180.0, ui.Color.srgb(14u8, 25u8, 20u8, 1.0), 0.95)
+    draw_bed(mut stage, t, 384.0, 528.0, flow * 0.65, CX, 430.0, 97u64)
+
+    // Sixteen intake bells wake in sequence and drink the fill upward.
+    for i in 0..16 {
+        let x = 54.0 + i.to_f32() * 56.5
+        let y = 142.0 + std.f32.sin(i.to_f32() * 1.7) * 9.0
+        let open = bloodshot.snap_window(t, time_ms(CUT_MACHINE_MS + 180 + i*36), time_ms(360))
+        draw_bell(mut stage, x, y, 0.82, open, enter)
+        if open > 0.08 {
+            let stream_a = 0.22 + 0.56*open
+            segment(mut stage, x - 7.0, 376.0, x, y + 26.0, 4.0, machine_gem_color(i), stream_a * enter)
+            let q = (flow*3.0 + i.to_f32()*0.071) % 1.0
+            let gy = 376.0 + (y + 30.0 - 376.0) * q
+            gem(mut stage, x + std.f32.sin(q*TAU*2.0 + i.to_f32())*4.0, gy, 5.2, q*TAU, machine_gem_color(i+1u64), enter)
+        }
+    }
+
+    // Floor chutes unlock in rows beneath the fill.
+    for i in 0..8 {
+        let x = 112.0 + i.to_f32() * 92.0
+        let open = bloodshot.snap_window(t, time_ms(CUT_MACHINE_MS + 1080 + i*82), time_ms(320))
+        rect_poly(mut stage, x, 492.0, 62.0, 20.0, bloodshot.mix_color(WALL_DARK, BRASS_DIM, open), 0.95)
+        segment(mut stage, x + 4.0, 492.0 + 10.0, x + 58.0, 492.0 + 10.0 - open*15.0, 3.0, BRASS, 0.9)
+        if open > 0.2 {
+            quad_light(mut stage, x + 7.0, 512.0, x + 55.0, 512.0, x + 45.0, 540.0, x + 17.0, 540.0, TOPAZ, open * 0.18)
+        }
+    }
+
+    // Six courier drones cross the frame with suspended bags.
+    for i in 0..6 {
+        let q = (flow*1.2 + i.to_f32()/6.0) % 1.0
+        let x = -60.0 + q * 1080.0
+        let y = 54.0 + i.to_f32() * 22.0
+        draw_drone(mut stage, x, y, 0.78, enter, q + i.to_f32()*0.19)
+    }
+
+    let count = 22123u64 + (flow * 87941.0).to_u64()
+    caption_plate(mut stage, 32.0, 50.0, 284.0, 44.0, 0.86)
+    bloodshot.draw_text(mut v, mut stage, "machine_counter", "+${count} GEMS / PASS", bloodshot.TextSpec {
+        x: 44.0, y: 60.0, size_pt: 22.0, face: ui.FACE_TABULAR_MONO, ink: bloodshot.with_alpha(CYAN, 1.0)
+    })
+    caption_plate(mut stage, 265.0, 286.0, 430.0, 82.0, 0.86 * enter)
+    rise_centered(mut v, mut stage, "machine_label", "AUTOMATION TAKES OVER", 303.0, 31.0, ui.FACE_BOLD, PAPER, bloodshot.snap_window(t, time_ms(CUT_MACHINE_MS + 340), time_ms(560)))
+    centered(mut v, mut stage, "machine_sub", "BELTS, BELLS, CHUTES AND DRONES", 338.0, 13.0, ui.FACE_MEDIUM, MUTED, enter)
+}
+
+priv fn draw_chamber(mut stage: bloodshot.Stage, x: f32, y: f32, rx: f32, ry: f32, c0: ui.Color, c1: ui.Color, alpha: f32, salt: u64) {
+    ellipse(mut stage, x, y, rx + 10.0, ry + 8.0, BRASS_DIM, alpha * 0.72)
+    ellipse(mut stage, x, y, rx, ry, WALL_DARK, alpha * 0.98)
+    for i in 0..28 {
+        let frac = std.f32.sqrt((((i * 17u64) % 28u64).to_f32() + 0.5) / 28.0)
+        let a = i.to_f32() * 2.3999632 + salt.to_f32()
+        let gx = x + std.f32.cos(a) * frac * rx * 0.78
+        let gy = y + std.f32.sin(a) * frac * ry * 0.74
+        let cc: ui.Color = if i % 7u64 == 0u64 { c1 } else { c0 }
+        gem(mut stage, gx, gy, 5.0 + (i%4u64).to_f32(), a, cc, alpha * 0.84)
+    }
+}
+
+priv fn draw_act_descent(mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: u64) {
+    let enter = bloodshot.snap_window(t, time_ms(CUT_DESCENT_MS + 70), time_ms(400))
+    let drop = bloodshot.curve_window(t, time_ms(CUT_DESCENT_MS + 350), time_ms(1850), bloodshot.Ease.whip())
+    let shift = drop * 155.0
+
+    // Vertical shaft walls.
+    segment(mut stage, 178.0, 0.0, 132.0, 540.0, 3.0, WALL, 0.52)
+    segment(mut stage, 782.0, 0.0, 828.0, 540.0, 3.0, WALL, 0.52)
+    for k in 0..8 {
+        let y = 34.0 + k.to_f32() * 68.0
+        segment(mut stage, 160.0, y, 800.0, y + 14.0, 1.0, WALL, 0.18)
+    }
+
+    draw_chamber(mut stage, CX, 145.0 - shift, 254.0, 67.0, SAPPHIRE, DIAMOND, enter, 3u64)
+    draw_chamber(mut stage, CX, 305.0 - shift, 284.0, 74.0, TOPAZ, CYAN, enter, 11u64)
+    draw_chamber(mut stage, CX, 465.0 - shift, 315.0, 82.0, HOARD, RED_LODE, enter, 23u64)
+
+    // Hatch and rope descent.
+    let hatch_open = bloodshot.snap_window(t, time_ms(CUT_DESCENT_MS + 280), time_ms(460))
+    segment(mut stage, 430.0, 74.0 - shift, 475.0 - hatch_open*35.0, 74.0 - shift, 5.0, BRASS, enter)
+    segment(mut stage, 530.0, 74.0 - shift, 485.0 + hatch_open*35.0, 74.0 - shift, 5.0, BRASS, enter)
+    let thief_y = 92.0 + drop * 292.0
+    segment(mut stage, CX, -10.0, CX, thief_y - 28.0, 2.0, BRASS_DIM, enter)
+    draw_thief(mut stage, CX, thief_y, 0.82, enter, bloodshot.secs(t)*0.7)
+
+    centered(mut v, mut stage, "descent_title", "THREE IMPOSSIBLE CHAMBERS", 52.0, 25.0, ui.FACE_BOLD, PAPER, enter)
+    let y_vault = 128.0 - shift
+    let y_strong = 288.0 - shift
+    let y_hoard = 448.0 - shift
+    let edge_vault = ui.clamp01((y_vault - 28.0) / 34.0) * ui.clamp01((486.0 - y_vault) / 34.0)
+    let edge_strong = ui.clamp01((y_strong - 28.0) / 34.0) * ui.clamp01((486.0 - y_strong) / 34.0)
+    let edge_hoard = ui.clamp01((y_hoard - 28.0) / 34.0) * ui.clamp01((486.0 - y_hoard) / 34.0)
+    bloodshot.draw_text(mut v, mut stage, "count_vault", "1,000,000", bloodshot.TextSpec { x: 690.0, y: y_vault, size_pt: 15.0, face: ui.FACE_TABULAR_MONO, ink: bloodshot.with_alpha(DIAMOND, enter * edge_vault) })
+    bloodshot.draw_text(mut v, mut stage, "count_strong", "10,000,000", bloodshot.TextSpec { x: 690.0, y: y_strong, size_pt: 15.0, face: ui.FACE_TABULAR_MONO, ink: bloodshot.with_alpha(TOPAZ, enter * edge_strong) })
+    bloodshot.draw_text(mut v, mut stage, "count_hoard", "100,000,000", bloodshot.TextSpec { x: 690.0, y: y_hoard, size_pt: 15.0, face: ui.FACE_TABULAR_MONO, ink: bloodshot.with_alpha(HOARD, enter * edge_hoard) })
+    caption_plate(mut stage, 292.0, 484.0, 376.0, 27.0, 0.90)
+    centered(mut v, mut stage, "descent_sub", "EACH EMPTY FLOOR OPENS THE NEXT", 492.0, 13.0, ui.FACE_MEDIUM, MUTED, 1.0)
+}
+
+priv fn draw_act_title(mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: u64) {
+    let enter = bloodshot.snap_window(t, time_ms(CUT_TITLE_MS + 80), time_ms(560))
+    let settle = bloodshot.curve_window(t, time_ms(CUT_TITLE_MS + 120), time_ms(860), bloodshot.Ease.snap())
+    let flash = bloodshot.flash(t, time_ms(CUT_TITLE_MS + 150), time_ms(680))
+
+    quad_light(mut stage, 380.0, 0.0, 580.0, 0.0, 720.0, 540.0, 240.0, 540.0, CYAN, 0.08 + flash*0.12)
+    // Original crystalline mark: five impossible facets interlocked around a hollow center.
+    let cx = CX
+    let cy = 264.0
+    let rad = 122.0 * (1.12 - 0.12*settle)
+    for i in 0..5 {
+        let a = -1.5707964 + TAU*i.to_f32()/5.0
+        let x = cx + std.f32.cos(a) * rad * 0.42
+        let y = cy + std.f32.sin(a) * rad * 0.42
+        let cc = gem_color(i, 7u64)
+        gem(mut stage, x, y, 48.0 + 4.0*flash, a + settle*0.5, cc, enter * 0.82)
+        segment(mut stage, cx, cy, x, y, 2.0, bloodshot.mix_color(cc, WHITE, 0.25), enter * 0.30)
+    }
+    ellipse(mut stage, cx, cy, 32.0 + flash*10.0, 32.0 + flash*10.0, VOID, enter)
+
+    rise_centered(mut v, mut stage, "title_main", "STEAL EVERY GEM", 330.0, 45.0, ui.FACE_BOLD, PAPER, enter)
+    rise_centered(mut v, mut stage, "title_sub", "EVERY LAST ONE", 388.0, 15.0, ui.FACE_SEMIBOLD, BRASS, bloodshot.snap_window(t, time_ms(CUT_TITLE_MS + 620), time_ms(420)))
+    centered(mut v, mut stage, "title_note", "AN ORIGINAL BLOODSHOT CINEMATIC", 478.0, 10.0, ui.FACE_MEDIUM, MUTED, enter * 0.72)
+
+    let fade = bloodshot.ease_window(t, time_ms(17620), time_ms(330))
+    rect_poly(mut stage, 0.0, 0.0, W, H, VOID, fade)
+}
+
+priv fn letterbox(mut stage: bloodshot.Stage) {
+    rect_poly(mut stage, 0.0, 0.0, W, 28.0, VOID, 0.96)
+    rect_poly(mut stage, 0.0, H - 28.0, W, 28.0, VOID, 0.96)
+}
+
+@derive(Copy)
+pub struct EscalationRig {
+    pub seed: u8
+}
+
+impl bloodshot.Painter for EscalationRig {
+    fn draw(r: EscalationRig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        let root_st = v.style(ui.Style { bg: .Some(INK) })
+        v.stack("escalation", ui.Box { style: root_st, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade.apple_dark().with_grain_frame(sample.frame + r.seed.to_u64(), 0))
+            if t < time_ms(CUT_VAULT_MS) {
+                draw_act_vault(mut stage, mut v, t)
+            } else if t < time_ms(CUT_HANDS_MS) {
+                draw_act_hands(mut stage, mut v, t)
+            } else if t < time_ms(CUT_MACHINE_MS) {
+                draw_act_tools(mut stage, mut v, t)
+            } else if t < time_ms(CUT_DESCENT_MS) {
+                draw_act_machine(mut stage, mut v, t)
+            } else if t < time_ms(CUT_TITLE_MS) {
+                draw_act_descent(mut stage, mut v, t)
+            } else {
+                draw_act_title(mut stage, mut v, t)
+            }
+            letterbox(mut stage)
+        }
+    }
+}
+
+priv fn build_scene(path: Option<str>) -> bloodshot.Scene<EscalationRig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let g = clock()
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Vault")
+    seq.seek(time_ms(CUT_VAULT_MS))
+    let _ = seq.beat("Hands")
+    seq.seek(time_ms(CUT_HANDS_MS))
+    let _ = seq.beat("Tools")
+    seq.seek(time_ms(CUT_MACHINE_MS))
+    let _ = seq.beat("Automation")
+    seq.seek(time_ms(CUT_DESCENT_MS))
+    let _ = seq.beat("Descent")
+    seq.seek(time_ms(CUT_TITLE_MS))
+    let _ = seq.beat("Title")
+    seq.seek(time_ms(END_MS))
+
+    let clips: Vec<bloodshot.AudioClip> = match path {
+        .Some(wav) => {
+            let track = audio.sfx.Track.new(time_ms(END_MS), 48000u32)
+            // Act hits: each hard cut lands on a procedural sub impact, rising in pitch as labor becomes machinery.
+            track.add_anticipation_riser(3.0, 0.34, -25.0)
+            track.add_cinema_impact(3.0, 0.72, -11.0)
+            track.add_anticipation_riser(6.5, 0.30, -24.0)
+            track.add_cinema_impact(6.5, 0.82, -10.5)
+            track.add_cinema_impact(10.0, 0.92, -9.8)
+            track.add_cinema_impact(13.5, 1.02, -9.2)
+            track.add_anticipation_riser(16.0, 0.42, -22.0)
+            track.add_cinema_impact(16.0, 0.68, -8.4)
+
+            // Gem cascades climb through the hand and tool passages; sparse ticks leave air around the hits.
+            for i in 0..18 {
+                let at = time_ms(3880 + i*92)
+                track.cascade_tick(at, i, -0.35 + i.to_f32()*0.04, audio.sfx.FoleyLevel.Tactile)
+            }
+            for i in 0..20 {
+                let at = time_ms(6630 + i*154)
+                track.cascade_tick(at, i + 4u64, -0.45 + (i%5u64).to_f32()*0.2, audio.sfx.FoleyLevel.Shimmer)
+            }
+            // Industrial servo locks and chute clanks, still fully synthesized.
+            for i in 0..16 {
+                track.lock_hit(time_ms(10180 + i*92), 340.0 + i.to_f64()*21.0, -0.7 + i.to_f32()*0.09, audio.sfx.FoleyLevel.Tactile)
+            }
+            for i in 0..8 {
+                track.proof_stamp(time_ms(11100 + i*165), audio.sfx.FoleyLevel.Accent)
+            }
+            track.whoosh(time_ms(13620), 820.0, 180.0, 880.0, -0.4, 0.4, audio.sfx.FoleyLevel.Bed)
+            track.verify_chime(time_ms(16610), audio.sfx.FoleyLevel.Shimmer)
+            bloodshot.write_wav_i16(wav, track.master_clean(-20.5, -2.5))?
+            [bloodshot.AudioClip.single(wav)]
+        }
+        .None => []
+    }
+
+    bloodshot.Scene<EscalationRig> {
+        title: "Steal Every Gem — Escalation", duration_ns: time_ms(END_MS), tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec { deep: true, shutter_samples: bloodshot.SubSamples(8u8), ..bloodshot.CanvasSpec.hd1080p60() }
+        rig: EscalationRig { seed: 17u8 }
+        auto_glide: true, audio: clips
+        cuts: [
+            time_ms(CUT_VAULT_MS), time_ms(CUT_HANDS_MS), time_ms(7375), time_ms(8250), time_ms(9125),
+            time_ms(CUT_MACHINE_MS), time_ms(CUT_DESCENT_MS), time_ms(CUT_TITLE_MS),
+        ]
+    }
+}
+
+pub fn steal_every_gem_escalation_scene() -> bloodshot.Scene<EscalationRig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    build_scene(.Some("target/steal_every_gem_escalation.wav"))?
+}
+
+/// Run the film with explicit film CLI arguments, writing its synthesized WAV to a temp file
+/// only when the requested command uses audio.
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let .Some(opts) = params.finish()? else { return 0u8 }
+        if !opts.uses_audio() {
+            return bloodshot.run_scene_cli(build_scene(.None)?, opts)
+        }
+        let tmp_dir = std.sys.temp_dir()
+        let (pid, nonce) = std.sys.Fs.temp_seed("steal-every-gem-escalation")
+        let wav = std.path.join_in(std.path.host_flavor(), tmp_dir, "bloodshot-steal-every-gem-${pid}-${nonce}.wav")
+        defer { std.sys.Fs.remove(wav) ?? () }
+        bloodshot.run_scene_cli(build_scene(.Some(wav.clone()))?, opts)
+    } catch {
+        e => { std.sys.Stdio.eprintln("Steal Every Gem — Escalation: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}
