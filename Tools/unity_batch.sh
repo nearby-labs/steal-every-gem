@@ -14,12 +14,12 @@ case "$MODE" in
     ;;
   editmode)
     "$UNITY" -batchmode -nographics -projectPath "$ROOT" -runTests -testPlatform EditMode \
-      -testResults "$LOG_DIR/editmode-results.xml" -quit \
+      -testResults "$LOG_DIR/editmode-results.xml" \
       -logFile "$LOG_DIR/editmode.log"
     ;;
   playmode)
     "$UNITY" -batchmode -projectPath "$ROOT" -runTests -testPlatform PlayMode \
-      -testResults "$LOG_DIR/playmode-results.xml" -quit \
+      -testResults "$LOG_DIR/playmode-results.xml" \
       -logFile "$LOG_DIR/playmode.log"
     ;;
   build-linux)
