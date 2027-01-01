@@ -278,14 +278,14 @@ namespace StealEveryGem.Player.Spike
                 return;
             }
 
-            if (ActiveDefinition != null)
-            {
-                ToolUnequipped?.Invoke(ActiveDefinition);
-            }
-
             if (_isUsingTool && ActiveDefinition != null)
             {
                 StopUse(ActiveDefinition);
+            }
+
+            if (ActiveDefinition != null)
+            {
+                ToolUnequipped?.Invoke(ActiveDefinition);
             }
 
             ClearActiveViewModel();
@@ -301,14 +301,14 @@ namespace StealEveryGem.Player.Spike
 
         private void UnequipActiveTool()
         {
-            if (ActiveDefinition != null)
-            {
-                ToolUnequipped?.Invoke(ActiveDefinition);
-            }
-
             if (_isUsingTool && ActiveDefinition != null)
             {
                 StopUse(ActiveDefinition);
+            }
+
+            if (ActiveDefinition != null)
+            {
+                ToolUnequipped?.Invoke(ActiveDefinition);
             }
 
             ActiveDefinition = null;
