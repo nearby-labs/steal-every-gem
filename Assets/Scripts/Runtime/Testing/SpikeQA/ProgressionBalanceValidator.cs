@@ -50,7 +50,7 @@ namespace StealEveryGem.Testing.SpikeQA
                 }
             }
 
-            long fullClearTotal = 0L;
+            decimal fullClearTotal = 0m;
             for (int i = 0; i < spec.ChamberGemTotals.Count; i++)
             {
                 if (spec.ChamberGemTotals[i] <= 0L)
@@ -58,7 +58,7 @@ namespace StealEveryGem.Testing.SpikeQA
                     violations.Add(new InvariantViolation("chamber-positive", "chambers[" + i + "]", "Chamber gem totals must be positive."));
                 }
 
-                fullClearTotal = checked(fullClearTotal + Math.Max(0L, spec.ChamberGemTotals[i]));
+                fullClearTotal += Math.Max(0L, spec.ChamberGemTotals[i]);
             }
 
             if (fullClearTotal != 111_000_000L)

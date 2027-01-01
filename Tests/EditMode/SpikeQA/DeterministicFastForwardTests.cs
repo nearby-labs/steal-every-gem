@@ -96,6 +96,22 @@ namespace StealEveryGem.Tests.SpikeQA
         }
 
         [Test]
+        public void NonFiniteNumericPayloadFailsFast()
+        {
+            ReferenceHeistConfig config = ReferenceHeistConfig.CreateBaseline(ticksPerSecond: 30, seed: 4U);
+            var simulation = new ReferenceHeistSimulation(config);
+
+            Assert.Throws<InvalidOperationException>(() => simulation.Step(new[]
+            {
+                new SimulationCommand(0, ReferenceHeistVerbs.Collect, double.NaN, "test")
+            }));
+            Assert.Throws<InvalidOperationException>(() => simulation.Step(new[]
+            {
+                new SimulationCommand(0, ReferenceHeistVerbs.BuyTool, double.PositiveInfinity, "test")
+            }));
+        }
+
+        [Test]
         public void CommandAtWrongTickFailsFastInsteadOfBeingMisapplied()
         {
             ReferenceHeistConfig config = ReferenceHeistConfig.CreateBaseline(ticksPerSecond: 30, seed: 1U);

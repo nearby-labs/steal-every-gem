@@ -38,6 +38,41 @@ namespace StealEveryGem.Tests.SpikeQA
         }
 
         [Test]
+        public void ToolSelectionIsEdgeTriggeredRatherThanRepeatedForever()
+        {
+            var recorder = new BotInputRecorder(5U, 30);
+            recorder.Record(new BotInputSample(0, 0, 0, 0, 0, BotInputButtons.None, 2));
+            var playback = new BotInputPlayback(recorder.Complete(), new ReferenceHeistBotCommandMapper());
+
+            Assert.That(playback.GetCommandsForTick(0), Has.Count.EqualTo(1));
+            Assert.That(playback.GetCommandsForTick(0)[0].Verb, Is.EqualTo(ReferenceHeistVerbs.EquipTool));
+            Assert.That(playback.GetCommandsForTick(1), Is.Empty);
+        }
+
+        [Test]
+        public void LookDeltasAreEdgeTriggeredRatherThanHeldForever()
+        {
+            var recorder = new BotInputRecorder(6U, 30);
+            recorder.Record(new BotInputSample(0, 0, 0, 250, -100, BotInputButtons.None, BotInputSample.NoToolChange));
+            BotInputSample[] mappedSamples = new BotInputSample[2];
+            var playback = new BotInputPlayback(
+                recorder.Complete(),
+                new DelegateBotInputCommandMapper((tick, sample) =>
+                {
+                    mappedSamples[tick] = sample;
+                    return null;
+                }));
+
+            playback.GetCommandsForTick(0);
+            playback.GetCommandsForTick(1);
+
+            Assert.That(mappedSamples[0].LookYawMilliDegrees, Is.EqualTo(250));
+            Assert.That(mappedSamples[0].LookPitchMilliDegrees, Is.EqualTo(-100));
+            Assert.That(mappedSamples[1].LookYawMilliDegrees, Is.EqualTo(0));
+            Assert.That(mappedSamples[1].LookPitchMilliDegrees, Is.EqualTo(0));
+        }
+
+        [Test]
         public void PlaybackDrivesReferenceSimulationDeterministically()
         {
             BotInputRecording recording = CreateRecording();

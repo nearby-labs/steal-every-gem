@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace StealEveryGem.Testing.SpikeQA
 {
@@ -168,6 +169,13 @@ namespace StealEveryGem.Testing.SpikeQA
 
         private void ExecuteCommand(SimulationCommand command)
         {
+            if (double.IsNaN(command.NumericPayload) || double.IsInfinity(command.NumericPayload))
+            {
+                throw new InvalidOperationException(
+                    "Command " + command.Verb + " at tick " + command.Tick.ToString(CultureInfo.InvariantCulture)
+                    + " has a non-finite numeric payload.");
+            }
+
             switch (command.Verb)
             {
                 case ReferenceHeistVerbs.Collect:
@@ -197,11 +205,6 @@ namespace StealEveryGem.Testing.SpikeQA
 
         private void ExecuteCollect(double numericPayload)
         {
-            if (double.IsNaN(numericPayload) || double.IsInfinity(numericPayload))
-            {
-                throw new InvalidOperationException("Collect intensity must be finite.");
-            }
-
             decimal intensity = numericPayload <= 0.0 ? 1m : (decimal)numericPayload;
             ToolBalanceDefinition tool = _config.Balance.Tools[_equippedToolIndex];
             decimal preciseMicroGemRate = tool.CollectionRateGemsPerSecond * intensity * MicroGemsPerGem;

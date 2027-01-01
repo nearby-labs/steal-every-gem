@@ -74,6 +74,58 @@ namespace StealEveryGem.Tests.SpikeQA
             Assert.That(snapshot.MoneyCents, Is.GreaterThan(0L));
         }
 
+        [TestCase(11)]
+        [TestCase(22)]
+        [TestCase(33)]
+        public void RandomizedCommandSequencesMaintainInvariants(int seed)
+        {
+            ReferenceHeistConfig config = CreateSmallFixtureConfig();
+            var simulation = new ReferenceHeistSimulation(config);
+            var random = new DeterministicRng((uint)seed);
+
+            for (int tick = 0; tick < 300; tick++)
+            {
+                var commands = new List<SimulationCommand>();
+                int roll = random.NextInt(0, 100);
+                if (roll < 62)
+                {
+                    double intensity = random.NextInt(50, 501) / 100.0;
+                    commands.Add(new SimulationCommand(tick, ReferenceHeistVerbs.Collect, intensity, "fuzz"));
+                }
+                else if (roll < 76)
+                {
+                    commands.Add(new SimulationCommand(tick, ReferenceHeistVerbs.FenceBag, 0.0, "fuzz"));
+                }
+                else if (roll < 82)
+                {
+                    commands.Add(new SimulationCommand(tick, ReferenceHeistVerbs.UpgradeBag, 0.0, "fuzz"));
+                }
+                else if (roll < 88)
+                {
+                    commands.Add(new SimulationCommand(tick, ReferenceHeistVerbs.BuyTool, random.NextInt(0, 9), "fuzz"));
+                }
+                else if (roll < 93)
+                {
+                    commands.Add(new SimulationCommand(tick, ReferenceHeistVerbs.EquipTool, random.NextInt(0, 9), "fuzz"));
+                }
+                else if (roll < 97)
+                {
+                    commands.Add(new SimulationCommand(tick, ReferenceHeistVerbs.CrackGeode, 0.0, "fuzz"));
+                }
+                else
+                {
+                    commands.Add(new SimulationCommand(tick, ReferenceHeistVerbs.Wait, 0.0, "fuzz"));
+                }
+
+                simulation.Step(commands);
+                if ((tick + 1) % 25 == 0)
+                {
+                    IReadOnlyList<InvariantViolation> violations = ReferenceHeistInvariantValidator.Validate(simulation.CaptureSnapshot(), config);
+                    Assert.That(violations, Is.Empty, "tick " + (tick + 1) + ": " + string.Join(Environment.NewLine, violations));
+                }
+            }
+        }
+
         [Test]
         public void GeodeCommandIsLayerGatedAndDeterministicInSmallFixture()
         {

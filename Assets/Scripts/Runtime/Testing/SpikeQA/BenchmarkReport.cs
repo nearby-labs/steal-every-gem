@@ -236,12 +236,48 @@ namespace StealEveryGem.Testing.SpikeQA
                 return string.Empty;
             }
 
-            return value
-                .Replace("\\", "\\\\")
-                .Replace("\"", "\\\"")
-                .Replace("\r", "\\r")
-                .Replace("\n", "\\n")
-                .Replace("\t", "\\t");
+            var escaped = new StringBuilder(value.Length + 8);
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                switch (c)
+                {
+                    case '\\':
+                        escaped.Append("\\\\");
+                        break;
+                    case '"':
+                        escaped.Append("\\\"");
+                        break;
+                    case '\b':
+                        escaped.Append("\\b");
+                        break;
+                    case '\f':
+                        escaped.Append("\\f");
+                        break;
+                    case '\n':
+                        escaped.Append("\\n");
+                        break;
+                    case '\r':
+                        escaped.Append("\\r");
+                        break;
+                    case '\t':
+                        escaped.Append("\\t");
+                        break;
+                    default:
+                        if (c < ' ')
+                        {
+                            escaped.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+                        }
+                        else
+                        {
+                            escaped.Append(c);
+                        }
+
+                        break;
+                }
+            }
+
+            return escaped.ToString();
         }
 
         private static string EscapeCsv(string value)

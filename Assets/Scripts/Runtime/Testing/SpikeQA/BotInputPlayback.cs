@@ -57,6 +57,23 @@ namespace StealEveryGem.Testing.SpikeQA
             }
 
             BotInputSample sample = _recording.GetSampleAtTick(tick);
+            bool replayingLaterState = sample.Tick != tick;
+            bool hasEdgeTriggeredInput = sample.ToolIndex >= 0
+                || sample.LookYawMilliDegrees != 0
+                || sample.LookPitchMilliDegrees != 0;
+            if (replayingLaterState && hasEdgeTriggeredInput)
+            {
+                // Tool selection and look deltas are edge-triggered input events even though buttons/axes are level-triggered state.
+                sample = new BotInputSample(
+                    tick,
+                    sample.MoveForwardMilli,
+                    sample.MoveRightMilli,
+                    0,
+                    0,
+                    sample.Buttons,
+                    BotInputSample.NoToolChange);
+            }
+
             IEnumerable<SimulationCommand> mapped = _mapper.Map(tick, sample);
             if (mapped == null)
             {
@@ -93,8 +110,7 @@ namespace StealEveryGem.Testing.SpikeQA
 
             if ((sample.Buttons & BotInputButtons.Primary) != 0)
             {
-                double intensity = Math.Max(0.1, Math.Abs(sample.MoveForwardMilli) / 1000.0);
-                yield return new SimulationCommand(tick, ReferenceHeistVerbs.Collect, intensity, "bot");
+                yield return new SimulationCommand(tick, ReferenceHeistVerbs.Collect, 1.0, "bot");
             }
 
             if ((sample.Buttons & BotInputButtons.Interact) != 0)

@@ -79,7 +79,7 @@ def run_git(repo_root: Path, arguments: Sequence[str]) -> Tuple[int, str, str]:
         text=True,
         check=False,
     )
-    return process.returncode, process.stdout.strip(), process.stderr.strip()
+    return process.returncode, process.stdout, process.stderr.strip()
 
 
 def normalize_repo_path(path: str) -> str:
@@ -308,8 +308,9 @@ def check_branch(context: QaContext) -> CheckResult:
     code, stdout, stderr = run_git(context.repo_root, ["branch", "--show-current"])
     if code != 0:
         return CheckResult("WARN", "branch", "Could not determine current branch", [stderr])
-    if stdout != context.expected_branch:
-        return CheckResult("FAIL", "branch", f"Expected branch {context.expected_branch}, found {stdout or '(detached)'}")
+    branch = stdout.strip()
+    if branch != context.expected_branch:
+        return CheckResult("FAIL", "branch", f"Expected branch {context.expected_branch}, found {branch or '(detached)'}")
     return CheckResult("PASS", "branch", f"Current branch is {context.expected_branch}")
 
 
