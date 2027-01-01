@@ -16,10 +16,13 @@
 - Launched 8 targeted deep-research agents for community/video evidence, economy inference, FACETS, machine systems, Unity 7 beta APIs, procedural art, and procedural audio.
 - Launched 8 independent implementation-spike agents for gem rendering, vault architecture, player feel, economy, audio synthesis, cinematics, UI, and QA harness on isolated branches.
 - Core-foundation implementation is in progress on its own branch ahead of the staged 12-lane implementation fan-out.
+- Targeted deep research completed 8/8 and is integrated under `docs/research/deep`; it corrected FACETS structure to 3 boards / 20 stones / 416 cuts, refined exact bag/tool/economy anchors, machine behavior, video-derived pacing, procedural art direction, audio architecture, and Unity 7 Linux constraints.
+- `feature/core-playable-prototype` now contains a deterministic pure-C# economy/ledger oracle with exact 15-gem, 9-tool, 44-bag, 1M/10M/100M structure and 10/10 passing Unity EditMode tests. It is an independent correctness oracle, not the final service architecture.
+- `integration/core-foundation` merges the foundation contracts into current main, moves foundation tests into Unity-visible `Assets/Tests`, corrects first-pass data anchors from deep research, compiles in Unity 7000.0b2, and passes 20/20 Unity EditMode tests.
 
 ### Current priorities
 
-1. Integrate `feature/core-foundation` once pushed, validate compile/tests/build, and repair contract issues immediately.
+1. Use validated `integration/core-foundation` as the integration base, validate compile/tests/build, and repair contract issues immediately.
 2. Integrate the best implementation-spike branches into a coherent first playable rather than accepting every spike wholesale.
 3. Implement deterministic virtual-gem ledger and scalable visual-density prototype.
 4. Implement first playable loop: move/look → gather → fill bag → fence → money → black-market upgrade.
