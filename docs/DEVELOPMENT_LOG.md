@@ -5,8 +5,10 @@
 ### Completed
 
 - Established repository and initial ownership architecture.
-- Downloaded and analyzed ten Steam screenshots and the 30-second official gameplay trailer.
-- Confirmed core structure: three chambers (1M/10M/100M), fifteen gem types, nine tools, bag upgrades, FACETS, rare gems, geodes, intake bells, floor chutes, phantoms/drones, floor fences, lift, teleport buttons, solo/coop leaderboards, and 38 achievements.
+- Downloaded and analyzed ten Steam screenshots, the 30-second official gameplay trailer, and four official Steam gameplay loops.
+- Extracted all 38 achievement names/descriptions and high-confidence mechanics evidence into `docs/TARGET_MECHANICS_MATRIX.md`.
+- Confirmed core structure: three chambers (1M/10M/100M), fifteen gem types, nine tools, 44 loot bags, FACETS carat upgrades, rare gems, geodes, intake bells, floor chutes, phantoms/drones, floor fences, lift, teleport buttons, solo/coop leaderboards, and 38 achievements.
+- Unity Hub sign-in/deep-link was repaired by registering the AppImage `unityhub://` handler; Unity Personal entitlement/license is now provisioned locally.
 - Launched 12 independent research/design subagents covering mechanics, economy, visuals, UI, Unity architecture, large-scale rendering, Bloodshot, audio, multiplayer, content, QA, and creative direction.
 - Began Unity 7000.0.0b2 Linux editor installation.
 - Began Ubuntu 24.04/Clang 20/FFmpeg 8.1/wgpu-native Bloodshot Docker environment.

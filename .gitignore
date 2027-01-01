@@ -16,6 +16,9 @@
 *.csproj
 *.unityproj
 *.sln
+*.slnx
+NuGet.config
+global.json
 *.suo
 *.tmp
 *.user

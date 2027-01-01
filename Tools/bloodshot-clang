@@ -1,0 +1,26 @@
+#!/bin/sh
+# Compiler shim for the pinned Bloodshot container. Blood strips CPATH/C_INCLUDE_PATH,
+# so FFmpeg development headers must be injected directly into clang invocations.
+mode=link
+for a in "$@"; do
+  case "$a" in
+    --version|-dumpversion|-dumpmachine|-print-*|--help) mode=probe ;;
+    -E|-c|-S|-fsyntax-only|-M|-MM) [ "$mode" = probe ] || mode=compile ;;
+  esac
+done
+
+case "$mode" in
+  probe)
+    exec /usr/bin/clang-20 "$@"
+    ;;
+  compile)
+    exec /usr/bin/clang-20 -I/opt/ffmpeg-8.1/include "$@"
+    ;;
+  *)
+    exec /usr/bin/clang-20 \
+      -I/opt/ffmpeg-8.1/include \
+      -L/opt/ffmpeg-8.1/lib \
+      -Wl,-rpath,/opt/ffmpeg-8.1/lib \
+      "$@"
+    ;;
+esac
