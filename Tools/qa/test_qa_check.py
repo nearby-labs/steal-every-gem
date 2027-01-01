@@ -119,6 +119,29 @@ class QaCheckTests(unittest.TestCase):
             self.assertIsNotNone(paths)
             self.assertIn("Assets/Lane/A.cs", paths)
 
+    def test_changed_paths_preserves_rename_source_and_destination(self) -> None:
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            subprocess.run(["git", "init"], cwd=root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            subprocess.run(["git", "config", "user.email", "qa@example.test"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.name", "QA"], cwd=root, check=True)
+            owned = root / "Assets" / "Lane"
+            owned.mkdir(parents=True)
+            source = owned / "Old.cs"
+            source.write_text("class Old {}\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-m", "initial"], cwd=root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            subprocess.run(["git", "mv", "Assets/Lane/Old.cs", "Assets/Lane/New.cs"], cwd=root, check=True)
+
+            context = qa_check.QaContext(root, "origin/main", ("Assets/Lane",), None, ())
+            paths, _error = qa_check.changed_paths(context)
+            self.assertIsNotNone(paths)
+            self.assertIn("Assets/Lane/Old.cs", paths)
+            self.assertIn("Assets/Lane/New.cs", paths)
+            self.assertNotIn("sets/Lane/Old.cs", paths)
+
     def test_checklist_mentions_unity_and_simulation_gates(self) -> None:
         import contextlib
         import io

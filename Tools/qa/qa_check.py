@@ -19,8 +19,8 @@ from typing import Iterable, List, Optional, Sequence, Tuple
 
 DEFAULT_OWNED_PATHS = (
     "Assets/Scripts/Runtime/Testing/SpikeQA",
-    "Tests/EditMode/SpikeQA",
-    "Tests/PlayMode/SpikeQA",
+    "Assets/Tests/EditMode/SpikeQA",
+    "Assets/Tests/PlayMode/SpikeQA",
     "Tools/qa",
 )
 
@@ -226,9 +226,20 @@ def changed_paths(context: QaContext) -> Tuple[Optional[List[str]], str]:
     )
     if code == 0:
         entries = [entry for entry in stdout.split("\0") if entry]
-        for entry in entries:
-            if len(entry) >= 4:
-                paths.add(normalize_repo_path(entry[3:]))
+        index = 0
+        while index < len(entries):
+            entry = entries[index]
+            if len(entry) < 4:
+                index += 1
+                continue
+
+            paths.add(normalize_repo_path(entry[3:]))
+            index += 1
+            if entry[0] in {"R", "C"} or entry[1] in {"R", "C"}:
+                # In porcelain -z output, rename/copy source paths are separate NUL fields after the destination.
+                if index < len(entries):
+                    paths.add(normalize_repo_path(entries[index]))
+                    index += 1
     else:
         errors.append(stderr)
 
