@@ -8,7 +8,7 @@ Distilled from the Steam page, official screenshots, official trailer, and four 
   1. **The Vault** — 1,000,000 gems.
   2. **The Strongroom** — 10,000,000 gems.
   3. **The Hoard** — 100,000,000 gems.
-- Fencing the final gem in a chamber rolls the stolen counter to the chamber total and opens a floor hatch/rope descent to the next chamber.
+- Fencing the final gem in a chamber rolls the stolen counter to the chamber total and opens a floor hatch/rope descent to the next chamber. Completion is ledger/fencing-based: extracting the last gem is not enough if it is still carried/loose.
 - Full clear is 111,000,000 gems.
 - Speed target: clearing the first vault inside **75 minutes** earns `Clean Getaway`.
 - Solo and online co-op for up to four thieves: one shared vault/wallet, one bag per thief.
@@ -72,9 +72,10 @@ The bottom hotbar uses compact black square pictograms, white when selected. The
 - Confirmed black-market bag names/labels include `Belt Pouch`, `Satchel`, and `Vault Sack`.
 - Verified/strongly evidenced bag anchors: starter capacity 30; Belt Pouch `$6K`, Satchel `$8K`, Harvester Sack `$18K`, Knapsack `$60K`, Daypack `$120K`, Swag Sack `$3M`, Haul Sack `$12M`, Duffel `$69M`, Diplomatic `$950M`, Sugar `$19B`, Corn `$56B`, Mill `$84B`; late capacities include Sugar 835,811, Corn 2,526,875, and Mill 4,665,000 before bonuses.
 - `docs/research/ECONOMY_PROGRESSION.md` contains the current complete first-pass 44-entry ladder; entries not marked verified are recreation tuning, not reference facts.
+- One observed upgraded capacity path is 30 → 80 → 280 → 500 → 850 → 1,500 → 7,600 → 14,000; because FACETS also increase capacity, treat this as a player path rather than fixed base capacities.
 - Bag capacity is central: every collection trip ends at the fence unless tube ports/drones automate delivery.
 - The bag meter is segmented by gem color/type, turning inventory composition into readable information.
-- Drones can fly a full bag/net back: statuses include `DRONE READY`, `DRONE ON ITS WAY`.
+- Drones ferry the player's bag contents to the fence; they are not general autonomous miners. Carry-share upgrade evidence includes 48% → 54% → 60% → 66% → 70% → 76% → 80%. Statuses include `DRONE READY`, `DRONE ON ITS WAY`.
 
 ## Money, fencing, and the ledger
 
@@ -120,19 +121,19 @@ The bottom hotbar uses compact black square pictograms, white when selected. The
 
 ## Machines and automation
 
-- Tube ports: brass/clear pneumatic pipes along pit walls; signage reads `TUBE PORT`; extraction fantasy is gems being sucked/shot away rather than manually carried. Tube Lance plug range starts around 42 m.
+- Tube ports: brass/clear pneumatic pipes along pit walls; signage reads `TUBE PORT`; they accept a carried bag/batch locally and credit the normal central sale/counting economy without a lobby trip. Exact close-up evidence: `7,642 gems in, 0.3 s`, `+$1,666,211`, `E FENCE GEMS`. Tube Lance plug range starts around 42 m and improves through facets.
 - Strongroom: sixteen giant brass intake bells suspended on chains over the fill. Bells vary in size/readiness and are managed from a switchboard. First bell `$9.6M`, base drain about 15 gems/s; a later bell quote is `$74M`.
-- Hoard: sixty-four floor chutes, opened row by row at a sluice board. Chute rates are described as upgrading from 25 to 60 gems/s each.
+- Hoard: sixty-four floor chutes, strongly inferred as 8 rows × 8 chutes at a sluice board. Chute rates are described as upgrading from 25 to 60 gems/s each. Row cost evidence includes `NEXT ROW $6.8B` and later `NEXT ROW $68B`.
 - Six drones fly collection containers back to the fence.
 - Six phantoms copy the tool in your hands. They appear as small masked thief figures in colored suits with white cartoon eyes and name tags (examples: Teo, Mags, June). Early phantom copy starts around 25% of the main tool and can improve toward 40%.
-- Four floor fences and a cargo lift are broken on the way down and can be repaired, enabling local fencing/logistics deeper in the shaft. Cargo lift repair is `$120,000`.
+- Four floor fences and a cargo lift are broken on the way down and can be repaired, enabling local fencing/logistics deeper in the shaft. Repairs are staged: floor-fence repair evidence `$22K`, cargo-lift segment `$120K`, later lift part `$2.5M`.
 - Bag Tube costs `$8.3B` and sends a full bag to the counting house.
 - Free teleport buttons around every pit return thieves to the top.
 
 ## Rare gems and geodes
 
 - Nine rare gems hide in the vault fill; each has a unique bonus and a display place in the case.
-- Verified rare-gem bonus types include tool dig +15%, reach +1 m, gem value +10%, fencing speed +25%, phantom dig +25%, bag capacity +25%, drone carry +30%, gem value +50%, and gem value +25%; exact bonus-to-name mapping remains unresolved.
+- Verified rare-gem bonus types include tool dig +15%, reach +1 m, gem value +10%, fencing speed +25%, phantom dig +25%, bag capacity +25%, drone carry +30%, gem value +50%, and gem value +25%. Cat's Eye is associated with tool reach; Black Opal is associated with phantom dig +25%. Other exact bonus-to-name mappings remain unresolved.
 - Geodes appear as dark rock bowls/clusters filled with teal crystals in strongroom fill.
 - Cracking a geode produces a celebratory gold burst and at least `+1 ct`; upgrade evidence shows yield can rise from 1 to 2 carats.
 - Achievement targets include first geode and 100 geodes.
@@ -143,6 +144,8 @@ The bottom hotbar uses compact black square pictograms, white when selected. The
 - Collection produces immediate numeric reinforcement (`+25 GEMS`, `GOLDEN FISTFUL +18`, `+22,123 GEMS`).
 - Continuous extraction builds a visible `MOMENTUM +N%` bonus meter.
 - Gems should feel like dense physical matter: moving sheets, cascading fragments, holes exposing deeper colors, and visible extraction paths.
+- Extraction mastery is top-down/bench/slope routing, not degenerate vertical tunneling: upper layers block access until enough surface is opened, and cascades carry material downslope.
+- Laser pointer/swarm uses a right-click/beacon-style marked area with finite range; players actively reposition and clear upper material so the swarm can reach richer lower layers.
 - The game’s power fantasy is not combat; it is watching manual labor become industrial automation.
 
 ## Environment and art direction
