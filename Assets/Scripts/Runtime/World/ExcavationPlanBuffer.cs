@@ -64,6 +64,8 @@ namespace StealEveryGem.World
 
         public bool UsesBulkCursors { get; set; }
 
+        public bool ExtractedLayersCountAsDiscovery { get; set; }
+
         public int[] Columns { get; }
 
         public long[] AmountsByColumnLayer { get; }
@@ -106,6 +108,7 @@ namespace StealEveryGem.World
             TotalAmount = 0L;
             AvailableAmount = 0L;
             UsesBulkCursors = false;
+            ExtractedLayersCountAsDiscovery = false;
             Array.Clear(ExtractedByGem, 0, ExtractedByGem.Length);
         }
 
@@ -304,6 +307,7 @@ namespace StealEveryGem.World
             TotalAmount = 0L;
             AvailableAmount = 0L;
             UsesBulkCursors = false;
+            ExtractedLayersCountAsDiscovery = false;
             Array.Clear(ExtractedByGem, 0, ExtractedByGem.Length);
             _inUse = false;
         }

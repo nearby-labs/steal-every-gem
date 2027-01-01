@@ -311,6 +311,7 @@ namespace StealEveryGem.World
 
         public void PlanExcavation(GemExcavationRequest request, ExcavationPlanBuffer plan)
         {
+            plan.ExtractedLayersCountAsDiscovery = request.Mode == ExcavationMode.Surface;
             switch (request.Mode)
             {
                 case ExcavationMode.Surface:
@@ -378,6 +379,11 @@ namespace StealEveryGem.World
                     _remainingByColumn[column] -= amount;
                     _remainingTotal -= amount;
                     columnRemoved += amount;
+                    if (plan.ExtractedLayersCountAsDiscovery && !_layerDiscovered[layer])
+                    {
+                        _layerDiscovered[layer] = true;
+                        summary.AddNewlyExposed(layer);
+                    }
                 }
 
                 removedTotal += columnRemoved;
