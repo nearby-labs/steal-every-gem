@@ -1,0 +1,279 @@
+/// Vault Reveal. An original radial counting-hatch iris opens over a luminous gem reservoir.
+/// Deterministic, 1 scene unit = 1 metre. Try --params, then --set open_ms=1800 or --set palette_seed=77.
+namespace bloodshot.vault_reveal
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+priv fn p(radius: f32, height: f32) -> bloodshot.Profile3D { bloodshot.profile3d(radius, height) }
+
+priv const DURATION_MS: u64 = 6000
+priv const OPEN_MS: u64 = 2100
+priv const GEM_COUNT: i64 = 132
+priv const PALETTE_SEED: i64 = 6101
+priv const KEY_WIDTH: f64 = 3.8
+priv const EXPOSURE: f64 = 1.18
+
+@derive(Copy)
+priv struct Settings {
+    open_ms: u64
+    gem_count: u32
+    palette_seed: u32
+    key_width: f32
+    exposure: f32
+}
+
+priv fn controls(mut params: bloodshot.FilmParams) -> Settings fails { bloodshot.Error } {
+    let open_ms = params.time_ms(bloodshot.TimeParam {
+        name: "open_ms", domain: .Edit, default_ms: OPEN_MS, min_ms: 700, max_ms: 4200
+        duration_ms: .Some(1700), help: "Start of the hatch iris opening"
+    })?
+    let count = params.integer(bloodshot.IntParam {
+        name: "gem_count", domain: .Sim, initial: GEM_COUNT, min: 24, max: 320
+        unit: "gems", help: "Deterministic foreground gem instances in the reservoir"
+    })?
+    let seed = params.integer(bloodshot.IntParam {
+        name: "palette_seed", domain: .Sim, initial: PALETTE_SEED, min: 1, max: 999999
+        help: "Seed for gem placement, rotation, scale, and color variation"
+    })?
+    let width = params.float(bloodshot.FloatParam {
+        name: "key_width", domain: .Look, initial: KEY_WIDTH, min: 1.0, max: 8.0
+        unit: "m", help: "Width of the warm overhead key light"
+    })?
+    let exposure = params.float(bloodshot.FloatParam {
+        name: "exposure", domain: .Look, initial: EXPOSURE, min: 0.45, max: 2.4
+        help: "Linear plate exposure multiplier"
+    })?
+    Settings {
+        open_ms, gem_count: count.to_u32(), palette_seed: seed.to_u32()
+        key_width: width.to_f32(), exposure: exposure.to_f32()
+    }
+}
+
+@derive(Copy)
+pub struct Rig {
+    priv settings: Settings
+    priv gem_round: bloodshot.MeshId
+    priv gem_shard: bloodshot.MeshId
+    priv bed: bloodshot.MeshId
+    priv petal: bloodshot.MeshId
+    priv ring: bloodshot.MeshId
+    priv shell: bloodshot.MeshId
+    priv pipework: bloodshot.MeshId
+    priv panel: bloodshot.MeshId
+}
+
+priv fn gem_round_mesh() -> bloodshot.Mesh3D {
+    bloodshot.Mesh3D.lathe([
+        p(0.0, 0.0), p(0.16, 0.025), p(0.31, 0.12), p(0.36, 0.24)
+        p(0.30, 0.36), p(0.18, 0.43), p(0.15, 0.49), p(0.0, 0.49)
+    ], 8)
+}
+
+priv fn gem_shard_mesh() -> bloodshot.Mesh3D {
+    bloodshot.Mesh3D.lathe([
+        p(0.0, 0.0), p(0.12, 0.04), p(0.24, 0.16), p(0.21, 0.35)
+        p(0.13, 0.52), p(0.0, 0.66)
+    ], 6)
+}
+
+priv fn gem_bed_mesh() -> bloodshot.Mesh3D {
+    bloodshot.Mesh3D.lathe_scalloped([
+        p(0.0, -0.34), p(4.75, -0.34), p(5.05, -0.18), p(4.85, 0.02)
+        p(3.65, 0.14), p(2.10, 0.03), p(0.0, -0.04)
+    ], [0.0, 0.012, 0.025, 0.05, 0.075, 0.035, 0.0], bloodshot.ScallopOptions {
+        segments: 96u32, flutes: 23u32, shape_power: 1.35, crease_deg: 24.0
+    })
+}
+
+priv fn pipework_mesh() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    m.push_tube(v(-4.55, -0.28, -2.7), v(-4.55, 1.75, -2.7), bloodshot.TubeOptions { r0: 0.10, r1: 0.10, segments: 16 })
+    m.push_tube(v(-4.55, 1.75, -2.7), v(-2.2, 1.75, -4.15), bloodshot.TubeOptions { r0: 0.10, r1: 0.08, segments: 16 })
+    m.push_tube(v(4.55, -0.28, -2.2), v(4.55, 1.45, -2.2), bloodshot.TubeOptions { r0: 0.12, r1: 0.12, segments: 16 })
+    m.push_tube(v(4.55, 1.45, -2.2), v(2.3, 1.45, -4.25), bloodshot.TubeOptions { r0: 0.12, r1: 0.09, segments: 16 })
+    m.push_tube(v(-2.2, 1.75, -4.15), v(2.3, 1.45, -4.25), bloodshot.TubeOptions { r0: 0.075, r1: 0.075, segments: 12 })
+    m
+}
+
+priv fn palette(index: u32, seed: u32) -> bloodshot.V3 {
+    let n = bloodshot.Noise { seed }
+    let jitter = (n.hash1((index * 7u32) + 19u32) - 0.5) * 0.055
+    let kind = index % 5u32
+    if kind == 0u32 { return v(0.020 + jitter, 0.105 + jitter, 0.430) }
+    if kind == 1u32 { return v(0.008 + jitter, 0.270, 0.115 + jitter) }
+    if kind == 2u32 { return v(0.135 + jitter, 0.045, 0.330 + jitter) }
+    if kind == 3u32 { return v(0.390 + jitter, 0.018, 0.080) }
+    v(0.58 + jitter, 0.72 + jitter, 0.86)
+}
+
+priv fn gem_material(color: bloodshot.V3, transmission: f32) -> bloodshot.Material3D {
+    bloodshot.Material3D {
+        albedo: color, roughness: 0.16, clearcoat: 0.28, coat_roughness: 0.075
+        base_ior: 1.48, ior: 1.52, transmission, transmission_roughness: 0.035
+        sigma_a: v(0.12, 0.055, 0.025), transparent_shadows: true
+    }
+}
+
+priv fn gem_pose(seed: u32, i: u32, t_s: f32) -> bloodshot.Transform3D {
+    let n = bloodshot.Noise { seed }
+    let a = n.hash1((i * 4u32) + 1u32) * std.f32.TAU
+    let radius = 4.30 * std.f32.sqrt(n.hash1((i * 4u32) + 2u32))
+    let x = std.f32.cos(a) * radius
+    let z = std.f32.sin(a) * radius
+    let scale = 0.105 + 0.075 * n.hash1((i * 4u32) + 3u32)
+    let yaw = n.hash1((i * 4u32) + 4u32) * std.f32.TAU
+    let tremble = (n.hash1((i * 4u32) + 5u32) - 0.5) * 0.018 * ui.clamp01((t_s - 2.4) / 1.2)
+    let pos = v(x, -0.01 + 0.045 * n.hash1((i * 4u32) + 6u32) + tremble, z)
+    bloodshot.Transform3D.at(pos).scaled(scale, scale * (1.10 + 0.45 * n.hash1((i * 4u32) + 7u32)), scale).rotated_about(v(0.0, 1.0, 0.0), yaw)
+}
+
+priv fn petal_pose(i: u32, open: f32) -> bloodshot.Transform3D {
+    let angle = i.to_f32() * std.f32.TAU / 8.0
+    let radius = 0.58 + open * 1.62
+    let center = v(std.f32.cos(angle) * radius, 0.78 - open * 0.30, std.f32.sin(angle) * radius)
+    bloodshot.Transform3D.at(center).rotated_about(v(0.0, 1.0, 0.0), angle + open * 0.42)
+}
+
+priv fn camera(t_s: f32) -> bloodshot.Camera3D {
+    let u = bloodshot.ease_at(bloodshot.Ease.whip(), ui.clamp01(t_s / 5.7))
+    let eye = v(-4.65 + 1.15*u, 4.35 + 0.72*u, 7.45 - 1.80*u)
+    let aim = v(0.0, 0.12 + 0.18*u, 0.0)
+    let distance = aim.sub(eye).length()
+    bloodshot.Camera3D.photograph(eye, aim, distance, 0.024, 0.031, 6.3)
+}
+
+priv fn expose(r: Rig, mut s: bloodshot.Scene3D, open_cam: bloodshot.Camera3D, close_cam: bloodshot.Camera3D, t_ns: u64, t_s: f32) {
+    s.begin_shutter(open_cam, close_cam, bloodshot.Trace3D {
+        spp: 24u32, bounces: 5u32, sample_key: .Some(6101u64)
+        denoise_passes: 2u32, coverage_filter: 0.55
+        environment: v(0.010, 0.016, 0.025), exposure: r.settings.exposure
+    })
+
+    let open = bloodshot.curve_window(t_ns, bloodshot.ms(r.settings.open_ms), bloodshot.ms(1700), bloodshot.Ease.whip())
+    let brass = bloodshot.Material3D {
+        albedo: v(0.42, 0.19, 0.055), metallic: 0.88, roughness: 0.28
+        clearcoat: 0.12, coat_roughness: 0.18, grain: .Tarnish, texture_strength: 0.32, texture_scale: 5.0
+    }
+    let enamel = bloodshot.Material3D {
+        albedo: v(0.012, 0.030, 0.044), roughness: 0.34, clearcoat: 0.34, coat_roughness: 0.16
+    }
+    let bed_mat = bloodshot.Material3D {
+        albedo: v(0.018, 0.048, 0.130), roughness: 0.31, clearcoat: 0.18, coat_roughness: 0.12
+        grain: .Agate, texture_strength: 0.42, texture_scale: 2.8
+    }
+
+    s.instance(r.shell, bloodshot.Transform3D {}, enamel)
+    s.instance(r.bed, bloodshot.Transform3D.at(v(0.0, -0.42, 0.0)), bed_mat)
+    s.instance(r.ring, bloodshot.Transform3D.at(v(0.0, 0.79, 0.0)), brass)
+    s.instance(r.pipework, bloodshot.Transform3D {}, brass.clone())
+
+    for i in 0u32..8u32 {
+        s.instance(r.petal, petal_pose(i, open), brass.clone())
+    }
+
+    for i in 0u32..r.settings.gem_count {
+        let color = palette(i, r.settings.palette_seed)
+        let mesh = if i % 3u32 == 0u32 { r.gem_shard } else { r.gem_round }
+        let transmission = if i % 4u32 == 0u32 { 0.72 } else { 0.38 }
+        s.instance(mesh, gem_pose(r.settings.palette_seed, i, t_s), gem_material(color, transmission))
+    }
+
+    let up = v(0.0, 1.0, 0.0)
+    let target = v(0.0, 0.0, 0.0)
+    s.area_light(r.panel, v(-3.8, 5.8, 3.8), target, up, r.settings.key_width, 2.8, v(150.0, 116.0, 72.0))
+    s.area_light(r.panel, v(4.3, 4.6, 1.2), target, up, 2.1, 3.1, v(35.0, 76.0, 125.0))
+    s.area_light(r.panel, v(0.0, 2.2, -5.4), target, up, 3.0, 1.3, v(28.0, 110.0, 112.0))
+    s.point_light(r.panel, bloodshot.PointLight3D {
+        position: v(0.0, 0.28, 0.0), intensity: v(12.0, 24.0, 38.0).mul(open)
+        softening2: 0.04, radius: 0.18
+    })
+}
+
+impl bloodshot.Painter for Rig {
+    fn draw(r: Rig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        v.stack("vault reveal", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            let t_s = bloodshot.secs(sample.t_ns)
+            let open_cam = camera(t_s)
+            let close_cam = camera(t_s + stage.shutter_s)
+            expose(r, mut stage.scene3d, open_cam, close_cam, sample.t_ns, t_s)
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
+                log_contrast: 1.08, bloom_threshold: 1.25, bloom_intensity: 0.055
+                bloom_radius_px: 22.0, vignette: 0.20
+            }.with_grain_frame(sample.frame, 0))
+        }
+    }
+}
+
+priv fn build_scene(settings: Settings, path: Option<str>) -> bloodshot.Scene<Rig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let rig = Rig {
+        settings,
+        gem_round: g.add(gem_round_mesh()), gem_shard: g.add(gem_shard_mesh())
+        bed: g.add(gem_bed_mesh()), petal: g.add(bloodshot.Mesh3D.slab_segs(v(1.35, 0.12, 0.58), 0.035, 2u64))
+        ring: g.add(bloodshot.Mesh3D.ring(4.42, 5.05, 0.24, 0.045, 96))
+        shell: g.add(bloodshot.Mesh3D.cyclorama(16.0, 7.0, -8.0, 5.0, 7.0))
+        pipework: g.add(pipework_mesh()), panel: g.add(bloodshot.Mesh3D.panel())
+    }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Sealed")
+    seq.seek(bloodshot.ms(settings.open_ms))
+    let _ = seq.beat("First light")
+    seq.seek(bloodshot.ms(settings.open_ms + 1700))
+    let _ = seq.beat("Reservoir")
+    seq.seek(bloodshot.ms(DURATION_MS))
+    let clips: Vec<bloodshot.AudioClip> = match path {
+        .Some(wav) => {
+            let track = audio.sfx.Track.new(bloodshot.ms(DURATION_MS), 48000u32)
+            track.add_anticipation_riser(2.05, 1.05, -25.0)
+            track.add_harmonic_tick(2.10, 523.25, -0.22, -18.0)
+            track.add_cinema_impact(3.78, 0.72, -11.0)
+            track.add_harmonic_tick(4.05, 784.0, 0.28, -15.0)
+            bloodshot.write_wav_i16(wav, track.master_clean(-16.5, -1.6))?
+            [bloodshot.AudioClip.single(wav)]
+        }
+        .None => []
+    }
+    bloodshot.Scene<Rig> {
+        title: "Vault Reveal", duration_ns: bloodshot.ms(DURATION_MS), rig: move rig, geometry: move g
+        spec: bloodshot.CanvasSpec.hd1080p60(), tl: seq.compile_timeline()?, audio: clips
+    }
+}
+
+priv fn default_settings() -> Settings {
+    Settings {
+        open_ms: OPEN_MS, gem_count: GEM_COUNT.to_u32(), palette_seed: PALETTE_SEED.to_u32()
+        key_width: KEY_WIDTH.to_f32(), exposure: EXPOSURE.to_f32()
+    }
+}
+
+/// Build Vault Reveal with default controls (used by golden/catalog tooling).
+pub fn vault_reveal_scene() -> bloodshot.Scene<Rig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    build_scene(default_settings(), .Some("target/vault_reveal.wav"))?
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let settings = controls(mut params)?
+        let .Some(opts) = params.finish()? else { return 0u8 }
+        if !opts.uses_audio() {
+            return bloodshot.run_scene_cli(build_scene(settings, .None)?, opts)
+        }
+        let tmp_dir = std.sys.temp_dir()
+        let (pid, nonce) = std.sys.Fs.temp_seed("vault-reveal")
+        let wav = std.path.join_in(std.path.host_flavor(), tmp_dir, "bloodshot-vault-reveal-${pid}-${nonce}.wav")
+        defer { std.sys.Fs.remove(wav) ?? () }
+        bloodshot.run_scene_cli(build_scene(settings, .Some(wav.clone()))?, opts)
+    } catch {
+        e => { std.sys.Stdio.eprintln("Vault Reveal: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}
