@@ -19,13 +19,23 @@ Distilled from the Steam page, official screenshots, official trailer, and four 
 | Chamber | Gem progression | Visual shape/language from references |
 | --- | --- | --- |
 | Vault | sapphire → emerald → amethyst → ruby → diamond | sapphire is dense small blue oval/faceted fill; emerald appears as larger green rectangular cuts; amethyst purple; ruby red; diamond white |
-| Strongroom | topaz → ... → alexandrite | topaz is orange rectangular chunky fill; later colors include blue/cyan exposures |
-| Hoard | peridot → ... → red diamond | peridot is dense green granular fill with rich red/pink lodes rising and falling through it |
+| Strongroom | topaz → aquamarine → garnet → tanzanite → alexandrite | topaz is orange rectangular chunky fill; aquamarine/cyan exposures follow; alexandrite is the deep high-value endpoint |
+| Hoard | peridot → spinel → fire opal → black diamond → red diamond | peridot is dense green granular fill with rich red/pink lodes rising and falling through it |
 
 Confirmed ledger examples:
 
 - Early ledger: `SAPPHIRE 72 × $10 = $720` → sapphire base value is $10.
 - Late ledger: `RUBY 494 × $150.15 = $74,174` and `DIAMOND 46,912 × $241.31 = $11.32M` → final sale values are fractional, implying facet/upgrade multipliers rather than fixed integer prices.
+
+Current base-value model (`[V]` verified, `[I]` inferred):
+
+| Chamber | Layer base values, $/gem |
+| --- | --- |
+| Vault | sapphire 10 `[V]`, emerald 19 `[V]`, amethyst 33 `[V]`, ruby 56 `[I]`, diamond 90 `[V]` |
+| Strongroom | topaz 150 `[I]`, aquamarine 270 `[I]`, garnet 480 `[I]`, tanzanite 900 `[I]`, alexandrite 1,700 `[V anchor]` |
+| Hoard | peridot 2,500 `[I]`, spinel 5,000 `[I]`, fire opal 9,000 `[I]`, black diamond 16,000 `[I]`, red diamond 27,000 `[V anchor]` |
+
+This ladder is the first-pass recreation tuning model, not a claim that every middle value is exact reference data.
 
 Layer wall signs appear inside the pit and track per-layer completion percentages.
 
@@ -51,8 +61,8 @@ Nine carried tools, escalating in collection rate and physical fantasy:
 | Backpack vac | larger vacuum tier |
 | Cargo net | physical woven net; `CLICK THROW`; thrown across the pit and dragged back full; bag/net status interacts with drone pickup |
 | Net launcher | long green/brass launcher; `CLICK FIRE`; official tooltip: `Dig 1,168 → 1,811 gems a second`; confirmed price `$160M` |
-| Tube lance | long brass lance with black hose; `HOLD SUCK`; continuous high-rate extraction with transparent suction cone and tube-port fantasy; confirmed price `$680M` |
-| Laser pointer | black/gold pointer; red beam; `HOLD POINT`; designates a target for a swarm of tiny drones |
+| Tube lance | long brass lance with black hose; `HOLD SUCK`; continuous high-rate extraction with transparent suction cone and tube-port fantasy; confirmed price `$680M`; observed rates about 700–770 gems/s unplugged and 3,900–4,600 gems/s plugged |
+| Laser pointer | black/gold pointer; red beam; `HOLD POINT`; designates a target for a swarm of tiny drones; confirmed price `$1.9B` |
 
 The bottom hotbar uses compact black square pictograms, white when selected. There are no dead slots: locked tools simply are not present until acquired.
 
@@ -60,6 +70,8 @@ The bottom hotbar uses compact black square pictograms, white when selected. The
 
 - Forty-four loot bags are a separate upgrade track from tools.
 - Confirmed black-market bag names/labels include `Belt Pouch`, `Satchel`, and `Vault Sack`.
+- Verified/strongly evidenced bag anchors: starter capacity 30; Belt Pouch `$6K`, Satchel `$8K`, Harvester Sack `$18K`, Knapsack `$60K`, Daypack `$120K`, Swag Sack `$3M`, Haul Sack `$12M`, Duffel `$69M`, Diplomatic `$950M`, Sugar `$19B`, Corn `$56B`, Mill `$84B`; late capacities include Sugar 835,811, Corn 2,526,875, and Mill 4,665,000 before bonuses.
+- `docs/research/ECONOMY_PROGRESSION.md` contains the current complete first-pass 44-entry ladder; entries not marked verified are recreation tuning, not reference facts.
 - Bag capacity is central: every collection trip ends at the fence unless tube ports/drones automate delivery.
 - The bag meter is segmented by gem color/type, turning inventory composition into readable information.
 - Drones can fly a full bag/net back: statuses include `DRONE READY`, `DRONE ON ITS WAY`.
@@ -93,32 +105,36 @@ The bottom hotbar uses compact black square pictograms, white when selected. The
   10. Drones — blue/grey rectangular stone
 - Numbers beside stones seen in official capture include Hands 14, Bucket 4, Suitcase 6, Gem Vac 10, Backpack Vac 11, Cargo Net 11, Phantoms 5, Bag 13, Fence 14, Drones 12.
 - Locked/unpurchased systems show a `BLACK MARKET` overlay; stones gain visible cuts/facets as carats are invested.
-- Store copy says twenty gemstones across FACETS light boards; the first board visibly contains ten, so implement two boards of ten. Achievement copy still says `all ten stones`, suggesting either the achievement text is stale or only one board is required for that achievement; preserve this ambiguity in tuning until further evidence.
+- Store copy says twenty gemstones across FACETS light boards. Current best evidence indicates three board pages rather than two equal boards: vault board with ten stones, strongroom board with six stones (Launcher, Lance, Intakes, Squad, Geodes, Strongroom), and hoard board with four stones (Pointer, Swarm, Chutes, Counting House). End total is 416 facets. Achievement copy still says `all ten stones`, suggesting either the achievement text is stale or only one board is required for that achievement; preserve this ambiguity in achievement logic until further evidence.
 
 ## Black market
 
 - Brass/green wall-mounted shop with physical objects hanging on hooks.
 - UI supports categories; `BAGS` is a visible tab.
 - Tooltip format example: item name, short capability line (`Dig 1,168 → 1,811 gems a second`), price, `CLICK BUY`.
-- Confirmed late prices: Net Launcher `$160M`, Tube Lance `$680M`.
-- Early price row partly legible from official loop: Bucket roughly `$4K`, Suitcase roughly `$12K`, Gem Vac roughly `$150K`, Backpack Vac roughly `$1.5M`, Cargo Net roughly `$10M`; treat these as approximate until more evidence.
+- Confirmed/strongly evidenced tool prices: Bucket `$4,200`, Suitcase `$19,000`, Gem Vac `$190K`, Backpack Vac `$1M`, Cargo Net `$7M`, Net Launcher `$160M`, Tube Lance `$680M`, Laser Pointer `$1.9B`.
+- Tooltip anchors include Bucket `Dig 7 → 23 gems a second`, Cargo Net `293 → 598`, Net Launcher `1,168 → 1,811`, Tube Lance `1,811 → 6,055`, Laser Pointer `8,337 → 11,200`.
+- Phantom prices: `$260K / $650K / $1.6M / $120M / $500M / $540M`.
+- First four bag-drone prices: `$1.3M / $4.4M / $8M / $14M`; final two are unresolved.
 - Black market sells both carried tools and logistical/machine upgrades.
 
 ## Machines and automation
 
-- Tube ports: brass/clear pneumatic pipes along pit walls; signage reads `TUBE PORT`; extraction fantasy is gems being sucked/shot away rather than manually carried.
-- Strongroom: sixteen giant brass intake bells suspended on chains over the fill. Bells vary in size/readiness and are managed from a switchboard.
-- Hoard: sixty-four floor chutes, opened row by row at a sluice board.
+- Tube ports: brass/clear pneumatic pipes along pit walls; signage reads `TUBE PORT`; extraction fantasy is gems being sucked/shot away rather than manually carried. Tube Lance plug range starts around 42 m.
+- Strongroom: sixteen giant brass intake bells suspended on chains over the fill. Bells vary in size/readiness and are managed from a switchboard. First bell `$9.6M`, base drain about 15 gems/s; a later bell quote is `$74M`.
+- Hoard: sixty-four floor chutes, opened row by row at a sluice board. Chute rates are described as upgrading from 25 to 60 gems/s each.
 - Six drones fly collection containers back to the fence.
-- Six phantoms copy the tool in your hands. They appear as small masked thief figures in colored suits with white cartoon eyes and name tags (examples: Teo, Mags, June).
-- Four floor fences and a cargo lift are broken on the way down and can be repaired, enabling local fencing/logistics deeper in the shaft.
+- Six phantoms copy the tool in your hands. They appear as small masked thief figures in colored suits with white cartoon eyes and name tags (examples: Teo, Mags, June). Early phantom copy starts around 25% of the main tool and can improve toward 40%.
+- Four floor fences and a cargo lift are broken on the way down and can be repaired, enabling local fencing/logistics deeper in the shaft. Cargo lift repair is `$120,000`.
+- Bag Tube costs `$8.3B` and sends a full bag to the counting house.
 - Free teleport buttons around every pit return thieves to the top.
 
 ## Rare gems and geodes
 
 - Nine rare gems hide in the vault fill; each has a unique bonus and a display place in the case.
+- Verified rare-gem bonus types include tool dig +15%, reach +1 m, gem value +10%, fencing speed +25%, phantom dig +25%, bag capacity +25%, drone carry +30%, gem value +50%, and gem value +25%; exact bonus-to-name mapping remains unresolved.
 - Geodes appear as dark rock bowls/clusters filled with teal crystals in strongroom fill.
-- Cracking a geode produces a celebratory gold burst and at least `+1 ct`.
+- Cracking a geode produces a celebratory gold burst and at least `+1 ct`; upgrade evidence shows yield can rise from 1 to 2 carats.
 - Achievement targets include first geode and 100 geodes.
 
 ## Feedback and game feel invariants
