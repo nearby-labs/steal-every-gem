@@ -1,0 +1,48 @@
+#nullable enable
+
+using System.IO;
+using NUnit.Framework;
+using StealEveryGem.Core.Save;
+
+namespace StealEveryGem.Tests.Core
+{
+    public sealed class SaveSlotStoreTests
+    {
+        [Test]
+        public void InMemoryStore_NormalizesSlotCase()
+        {
+            var store = new InMemorySaveSlotStore();
+            store.Write("MixedCase", "one");
+
+            Assert.IsTrue(store.Exists("mixedcase"));
+            Assert.AreEqual("one", store.Read("MIXEDCASE"));
+            Assert.AreEqual(1, store.ListSlots().Count);
+            Assert.AreEqual("mixedcase", store.ListSlots()[0]);
+        }
+
+        [Test]
+        public void FileStore_NormalizesSlotCaseAndOverwritesCleanly()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "steal-every-gem-save-tests-" + Path.GetRandomFileName());
+            try
+            {
+                var store = new FileSaveSlotStore(directory);
+                store.Write("MixedCase", "one");
+                store.Write("MIXEDCASE", "two");
+
+                Assert.IsTrue(store.Exists("mixedcase"));
+                Assert.AreEqual("two", store.Read("mixedcase"));
+                Assert.AreEqual(1, store.ListSlots().Count);
+                Assert.AreEqual("mixedcase", store.ListSlots()[0]);
+                Assert.IsFalse(File.Exists(Path.Combine(directory, "mixedcase.json.tmp")));
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, true);
+                }
+            }
+        }
+    }
+}

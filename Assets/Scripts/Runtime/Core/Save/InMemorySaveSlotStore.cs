@@ -12,7 +12,7 @@ namespace StealEveryGem.Core.Save
 
         public bool Exists(string slotId)
         {
-            SaveNaming.RequireValidSlotId(slotId);
+            slotId = SaveNaming.NormalizeSlotId(slotId);
             lock (_gate)
             {
                 return _slots.ContainsKey(slotId);
@@ -21,7 +21,7 @@ namespace StealEveryGem.Core.Save
 
         public void Write(string slotId, string envelopeJson)
         {
-            SaveNaming.RequireValidSlotId(slotId);
+            slotId = SaveNaming.NormalizeSlotId(slotId);
             if (envelopeJson == null)
             {
                 throw new ArgumentNullException(nameof(envelopeJson));
@@ -35,7 +35,7 @@ namespace StealEveryGem.Core.Save
 
         public string Read(string slotId)
         {
-            SaveNaming.RequireValidSlotId(slotId);
+            slotId = SaveNaming.NormalizeSlotId(slotId);
             lock (_gate)
             {
                 if (!_slots.TryGetValue(slotId, out string? json))
@@ -49,7 +49,7 @@ namespace StealEveryGem.Core.Save
 
         public void Delete(string slotId)
         {
-            SaveNaming.RequireValidSlotId(slotId);
+            slotId = SaveNaming.NormalizeSlotId(slotId);
             lock (_gate)
             {
                 _slots.Remove(slotId);

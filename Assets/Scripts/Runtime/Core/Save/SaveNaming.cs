@@ -59,5 +59,15 @@ namespace StealEveryGem.Core.Save
                 throw new ArgumentException("Slot ids may contain only letters, digits, '.', '_' and '-', and must be 1-64 characters.", nameof(slotId));
             }
         }
+
+        /// <summary>
+        /// Canonical form used by slot stores. Lower-casing makes logical slot identity independent
+        /// of whether the underlying filesystem is case-sensitive.
+        /// </summary>
+        public static string NormalizeSlotId(string slotId)
+        {
+            RequireValidSlotId(slotId);
+            return slotId.ToLowerInvariant();
+        }
     }
 }
