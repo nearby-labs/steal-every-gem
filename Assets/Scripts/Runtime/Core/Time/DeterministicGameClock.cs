@@ -66,12 +66,17 @@ namespace StealEveryGem.Core.Time
             ScaledTime += DeltaTime;
             _fixedAccumulator += DeltaTime;
 
-            int steps = 0;
-            while (_fixedAccumulator >= FixedDeltaTime)
+            double tolerance = Math.Max(1e-12, FixedDeltaTime * 1e-9);
+            int steps = (int)Math.Floor((_fixedAccumulator + tolerance) / FixedDeltaTime);
+            if (steps > 0)
             {
-                _fixedAccumulator -= FixedDeltaTime;
-                FixedStepIndex++;
-                steps++;
+                _fixedAccumulator -= steps * FixedDeltaTime;
+                if (Math.Abs(_fixedAccumulator) <= tolerance)
+                {
+                    _fixedAccumulator = 0.0;
+                }
+
+                FixedStepIndex += steps;
             }
 
             LastFixedStepCount = steps;

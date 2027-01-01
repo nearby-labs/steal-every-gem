@@ -22,6 +22,34 @@ namespace StealEveryGem.Tests.Core
         }
 
         [Test]
+        public void AdvanceOneSecondAtDefaultRate_EmitsExactlySixtyFixedSteps()
+        {
+            var clock = new DeterministicGameClock();
+
+            int steps = clock.Advance(1.0);
+
+            Assert.AreEqual(60, steps);
+            Assert.AreEqual(60, clock.FixedStepIndex);
+        }
+
+        [Test]
+        public void RepeatedFractionalAdvances_MatchOneLargeAdvance()
+        {
+            var incremental = new DeterministicGameClock();
+            var single = new DeterministicGameClock();
+
+            for (int i = 0; i < 8; i++)
+            {
+                incremental.Advance(0.125);
+            }
+
+            single.Advance(1.0);
+
+            Assert.AreEqual(single.FixedStepIndex, incremental.FixedStepIndex);
+            Assert.AreEqual(60, incremental.FixedStepIndex);
+        }
+
+        [Test]
         public void TimeScaleZero_PausesScaledAndFixedTimeButNotUnscaledTime()
         {
             var clock = new DeterministicGameClock(0.25);
