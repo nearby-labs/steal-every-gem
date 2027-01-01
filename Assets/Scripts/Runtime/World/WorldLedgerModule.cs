@@ -28,14 +28,13 @@ namespace StealEveryGem.World
                 throw new ArgumentNullException(nameof(services));
             }
 
+            ulong generationSeed = DeterministicRandomUtility.DeriveSeed(context.Random.State, "world-ledger.generation");
             services.RegisterFactory<GemWorldLedger>(resolver =>
             {
                 GameCatalogSet catalogs = resolver.Resolve<GameCatalogSet>();
-                IRandomSource random = resolver.Resolve<IRandomSource>();
-                ulong seed = DeterministicRandomUtility.DeriveSeed(random.State, "world-ledger.generation");
                 return new GemWorldLedger(
                     catalogs.VaultComplex,
-                    WorldGenerationSettings.CreateDefault(seed),
+                    WorldGenerationSettings.CreateDefault(generationSeed),
                     resolver.Resolve<IEventBus>(),
                     resolver.Resolve<IGameClock>());
             });
