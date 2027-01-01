@@ -23,7 +23,7 @@ namespace StealEveryGem.Tests.UI
             Assert.AreEqual("◆ 12,345.678 ct", formatting.FormatCaratMilliUnits(12345678, UiNumberFormatMode.Full));
             Assert.AreEqual("123,457", formatting.FormatGemCount(123457, UiNumberFormatMode.Full));
             Assert.AreEqual("123.5K", formatting.FormatGemCount(123457, UiNumberFormatMode.Compact));
-            Assert.AreEqual("+12.3K GEMS", formatting.FormatSignedGemCount(12345, UiNumberFormatMode.Compact));
+            Assert.AreEqual("+123.5K GEMS", formatting.FormatSignedGemCount(123456, UiNumberFormatMode.Compact));
             Assert.AreEqual("NEED $4.00 MORE", formatting.FormatShortfall(1000, 600));
             Assert.AreEqual("1:02:03", formatting.FormatDuration(3723.0));
         }
