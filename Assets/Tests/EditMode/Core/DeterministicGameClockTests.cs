@@ -50,6 +50,18 @@ namespace StealEveryGem.Tests.Core
         }
 
         [Test]
+        public void BoundaryRemainder_IsPreservedForFutureTicks()
+        {
+            var clock = new DeterministicGameClock();
+            const double remainder = 1e-12;
+
+            int steps = clock.Advance(clock.FixedDeltaTime + remainder);
+
+            Assert.AreEqual(1, steps);
+            Assert.Greater(clock.CaptureState().FixedAccumulator, 0.0);
+        }
+
+        [Test]
         public void TimeScaleZero_PausesScaledAndFixedTimeButNotUnscaledTime()
         {
             var clock = new DeterministicGameClock(0.25);
