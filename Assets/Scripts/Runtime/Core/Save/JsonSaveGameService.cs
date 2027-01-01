@@ -68,6 +68,11 @@ namespace StealEveryGem.Core.Save
                     return SaveOperationResult.Failed($"Failed to capture save section '{source.SaveSectionKey}': {ex.Message}");
                 }
 
+                if (string.IsNullOrEmpty(payload))
+                {
+                    return SaveOperationResult.Failed($"Save section '{source.SaveSectionKey}' captured an empty payload.");
+                }
+
                 sections.Add(new SaveSection
                 {
                     Key = source.SaveSectionKey,
@@ -385,6 +390,11 @@ namespace StealEveryGem.Core.Save
                 if (!keys.Add(section.Key))
                 {
                     return $"Save envelope contains duplicate section '{section.Key}'.";
+                }
+
+                if (section.Version < 1)
+                {
+                    return $"Save section '{section.Key}' has invalid version {section.Version}.";
                 }
 
                 if (!SaveIntegrity.VerifySection(section))

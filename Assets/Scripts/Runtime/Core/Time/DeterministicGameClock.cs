@@ -112,6 +112,11 @@ namespace StealEveryGem.Core.Time
                 throw new ArgumentOutOfRangeException(nameof(state.FixedDeltaTime), "Fixed delta must be finite and positive.");
             }
 
+            if (state.TickIndex < 0 || state.FixedStepIndex < 0 || state.FixedAccumulator >= state.FixedDeltaTime)
+            {
+                throw new ArgumentOutOfRangeException(nameof(state), "Clock tick indices must be non-negative and the fixed accumulator must be smaller than the fixed delta.");
+            }
+
             TickIndex = state.TickIndex;
             FixedStepIndex = state.FixedStepIndex;
             ScaledTime = state.ScaledTime;
