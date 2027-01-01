@@ -1,0 +1,15 @@
+{
+  "name": "StealEveryGem.Cinematic.Editor",
+  "rootNamespace": "StealEveryGem.Cinematic.EditorTools",
+  "references": [
+    "StealEveryGem.Cinematic"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "autoReferenced": true,
+  "overrideReferences": false,
+  "noEngineReferences": false
+}
