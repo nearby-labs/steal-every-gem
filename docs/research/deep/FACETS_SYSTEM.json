@@ -1,0 +1,72 @@
+{
+  "summary": "FACETS is a tabbed, diegetic lightboard upgrade system with 20 stones split 10/6/4 across Vault, Strongroom, and Hoard boards. Each geometric face is a separately priced upgrade with a live before→after tooltip. Strong evidence indicates the numeric badge is a count of currently illuminated/affordable cuttable facets, not total or remaining facets. The Vault board is the ten-stone achievement board; Strongroom facets are reported not to count for Flawless. First-vault carats are genuinely insufficient in observed play, but later carats are global and can be spent on the Vault tab without physically returning.",
+  "key_facts": [
+    "VERIFIED: The board is opened with E at a physical wall board, then becomes a near-fullscreen black panel titled FACETS. ESC closes it. Q/R cycle tabs labeled THE VAULT, THE STRONGROOM, and later THE HOARD; the Vault tab remains usable from the Strongroom board. Evidence: FonFon 100% video around 50:45–54:15 and 70:15.",
+    "VERIFIED: Twenty total stones split exactly as 10 Vault + 6 Strongroom + 4 Hoard. Vault stones: Hands, Bucket, Suitcase, Gem Vac, Backpack Vac, Cargo Net, Phantoms, Bag, Fence, Drones. Strongroom stones: Launcher, Lance, Intakes, Squad, Geodes, Strongroom. Hoard stones: Pointer, Swarm, Chutes, Counting House.",
+    "VERIFIED: This 10/6/4 split reconciles the store copy saying twenty gemstones with the achievement text saying all ten stones: the first board alone has ten.",
+    "VERIFIED: The player hovers individual polygonal regions inside each stone, not merely the stone icon. The bottom tooltip shows upgrade name, exact before→after stat, carat price, and one of CLICK CUT, NEED N MORE CARATS, BUY AT THE BLACK MARKET, YOURS, or CUT for an already-cut face.",
+    "VERIFIED: Stones visually change as cuts are bought: saturated colored regions spread through the stone; uncut/unlit portions are pale yellow-grey wireframe. Fully completed stones are richly saturated and gain a small colored pip before the stone label; no numeric badge remains.",
+    "VERIFIED OBSERVATION + STRONG INFERENCE: The black numeric badge is not a fixed total-facet count. At 1 spendable carat all Vault stones showed 8; at 2 carats most showed 16; at 3 carats they showed mixtures of 16/24; at 0 carats even incomplete stones showed no badge. Inference: it counts currently lit/affordable cuttable facets, with more/deeper facets illuminating as the carat balance rises.",
+    "VERIFIED: Observed shape/count ceilings include 16 and 24 for most stones, with Geodes showing 15. First detailed Strongroom capture: Launcher 16, Lance 24, Intakes 16, Squad 16, Geodes 15, Strongroom 24. First detailed Hoard capture: Pointer 16, Swarm 24, Chutes 24, Counting House 23; because capture may postdate an offscreen cut, 24 is only an inference for Counting House's maximum.",
+    "VERIFIED: Carat prices are per individual face/upgrade chain, not one flat stone price. Early Vault examples: Fistful 1 ct; Big Case, Keen Eye, Stretch Lining, Gathering Net, and Ghost Crew 2 ct; Lightning Hands 3 ct.",
+    "VERIFIED: Strongroom examples are much costlier: Wide Mesh 7 ct, Flue 7 ct, Chisel 7 ct, Quick Winch 7 ct; the follow-on Steam Winch costs 11 ct, Full Hold 11 ct, Heart of Stone 11 ct, and late Lance Reach was shown at 18 ct.",
+    "VERIFIED: Hoard examples are steeper again: Black Diamond Buyer 19 ct and Red Diamond House 38 ct. Thus implement escalating cost bands/chain tiers, but the exact formula remains unknown.",
+    "VERIFIED tooltip examples, Vault: Lightning Hands = grab every 0.45→0.38 s and dig 7→8 gems/s; Fistful = grab 4→5 gems; Keen Eye = Magpie reach 4→7 m; Tacky = Sticky reach 3 m; Big Case = case width 1.00→1.15 m; Stretch Lining = bag 30→33 gems; Gathering Net = loose-gem pickup radius 1.0→1.7 m; Ghost Crew = phantom strike 12.0%→14.2% of yours.",
+    "VERIFIED tooltip examples, Strongroom: Wide Mesh = net width 4.5→4.8 m; Flue = each bell drains 15→16 gems/s; Chisel = carats from gems +45%→+47%; Heart of Stone = a geode gives 1→2 carats; Quick/Steam Winch = fire every 5.59→5.42→5.20 s; Full Hold = haul 8,400→8,810 gems; Trawler was already cut at haul 8,110 gems.",
+    "VERIFIED tooltip examples, Hoard Counting House: Black Diamond Buyer = black diamond $14,437.50→$16,170.00/gem; Red Diamond House = red diamond $27,720.00→$33,907.50/gem, later $32,175.00→$38,362.50/gem. This stone at least partly raises per-gem sale prices.",
+    "VERIFIED: Carats are a global second currency shown as N ct. Passive accrual is distance/progress-based with UI text NEXT CARAT IN N GEMS. Observed countdown values include 1 gem at the start, 46 gems early, 5,070 gems around early Strongroom, 10,946 gems later, and 11,922 gems in the Hoard. These are countdowns, not enough to reconstruct the milestone curve.",
+    "VERIFIED: Geodes are a second carat source in the Strongroom. The creator says geodes give carats; video/tooltips verify Geodes facets can increase both passive carats-from-gems and carats per geode, including 1→2 and later commentary indicating 3 per geode.",
+    "VERIFIED PLAYER-EXPERIENCE FACT: In the 100% video the player reached the Strongroom with 0 ct after spending vault-earned carats, yet the Vault board was still incomplete; later, at about 54 minutes, Hands, Bucket, and Gem Vac were still incomplete and the player again reached 0 ct. Independently, a Steam player wrote that they cleared the vault but did not get enough carats for the facet achievement.",
+    "VERIFIED player report, not official confirmation: the same Steam player says Strongroom/second-room facets do not count for the achievement. Strong inference: Flawless is scoped specifically to the ten Vault stones because its text says all ten stones while later boards add ten more stones.",
+    "VERIFIED UI consequence: although physical descent is one-way/ confusing to at least one player, the lightboard tabs mean later carats can still be invested in the Vault board from a later board. The player's inability to go back up is therefore not the core mathematical blocker; discoverability and the scoped achievement are.",
+    "VERIFIED external bug report: one Steam review says the facet board lags and sometimes stops showing what a facet upgrades, forcing blind carat spending. Treat responsive hover previews as a correctness requirement, not polish."
+  ],
+  "recommendations": [
+    "Implement FACETS as three tabbed boards with exactly the 10/6/4 distribution, not two boards of ten; this matches all observed evidence and the twenty-stone store copy.",
+    "Treat every polygonal face as data-driven upgrade content: board, stone, mesh region, effect key, before/after values, carat cost, black-market unlock requirement, and completion state.",
+    "Use escalating cost bands as initial tuning: roughly 1–3 ct for early Vault faces, 7–18 ct for Strongroom faces, and 19–38 ct for Hoard faces, while exposing exact costs in tuning data because the reference formula is not proven.",
+    "Reproduce the lightboard feel: unlit/uncut wireframe regions, saturated cut regions, colored completion pip, live count of illuminated/affordable cuts, and immediate bottom-bar before→after preview.",
+    "Make Q/R board switching highly visible and persistent. Because the reference evidently confused at least one player, add an explicit tutorial line that earlier boards remain accessible after descending.",
+    "Do not copy the reference's completion trap blindly: either guarantee enough first-vault carats for the intended ten-stone achievement, or clearly communicate that later carats are global and can finish the Vault board.",
+    "If faithfulness requires the same scope, label the achievement as applying to the Vault's ten stones. If prioritizing player clarity, either count all twenty stones or rename/adapt the achievement in the original implementation.",
+    "Prioritize Geodes/carats-from-gems upgrades as a meaningful economy fork: they cost scarce carats but increase later carat income, creating a real investment decision.",
+    "Keep upgrade previews server/simulation-driven rather than UI-local so fast-forward tests can validate cost, effect application, completion, and achievement state."
+  ],
+  "implementation_tasks": [
+    "Create FacetStoneDefinition assets for all 20 stones with board assignment, display name, stone shape/color, associated gameplay system, and completion pip color.",
+    "Create FacetDefinition assets keyed to individual mesh regions, each with cost, effect type, before/after values or level index, prerequisite black-market purchase, and optional chain/next-facet link.",
+    "Build procedural faceted-stone mesh rendering supporting per-region states: unlit, lit/affordable, hovered, cut, completed, and black-market locked.",
+    "Implement the inferred illumination rule as a tunable model: count and illuminate faces the player can currently afford; do not hard-code the black badge as total remaining facets until further evidence confirms the exact rule.",
+    "Implement bottom tooltip state machine exactly functionally, though with original wording: upgrade title, stat delta, cost, click action, insufficient-carats state, locked-system state, owned/already-cut state.",
+    "Implement Q/R board cycling for Vault, Strongroom, and Hoard, locking later tabs until the corresponding chamber is reached while keeping earlier tabs available.",
+    "Implement global carat wallet plus gem-count milestone progression and geode bonus grants; keep the milestone curve data-driven because public evidence does not establish exact thresholds.",
+    "Implement Geodes upgrade effects that modify both passive carat yield and carats per cracked geode.",
+    "Implement effect hooks for collection rate/interval, grab count, reach, loose-pickup radius, bag capacity, phantom strike fraction, net width/haul, bell drain rate, hose reach, swarm/chute behavior, and counting-house sale prices.",
+    "Implement completion detection per stone and per Vault board; add tests for First Cut, one completed stone, and the ten-Vault-stone achievement scope.",
+    "Add simulation tests that spend carats without rendering and verify wallet subtraction, stat mutation, facet completion, tab persistence after chamber transition, and no negative carat balance.",
+    "Add UI latency/robustness tests or diagnostics ensuring hover preview never disappears; include a fallback persistent panel showing the last hovered facet."
+  ],
+  "risks": [
+    "Exact carat milestone formula is unresolved; observed values are countdown snapshots only.",
+    "The illuminated/affordable interpretation of the numeric badge is strong inference, not officially documented.",
+    "Exact geometric subdivision rules and true maximum facet counts per stone are unresolved; observed 8/16/24 values may represent light tiers rather than fixed mesh totals.",
+    "Many individual upgrade effects, especially Fence, Drones, Squad, Pointer, Swarm, Chutes, and Strongroom, were not captured in enough detail for exact implementation values.",
+    "The claim that second-room facets do not count is a player report strongly supported by achievement wording, not a developer statement.",
+    "Reference behavior may include bugs or patch-dependent behavior; the review complaining about lagging/missing facet previews should not be recreated.",
+    "Quoted upgrade names/text are reference evidence only; shipped recreation should use original wording even when preserving mechanics."
+  ],
+  "sources": [
+    "https://store.steampowered.com/app/5601470/I_Found_A_Vault_Full_Of_Gems_So_Now_Im_Stealing_Every_Single_One/",
+    "https://www.youtube.com/watch?v=Z7eKZv9WO68",
+    "https://www.youtube.com/watch?v=Z7eKZv9WO68&t=88s",
+    "https://www.youtube.com/watch?v=Z7eKZv9WO68&t=2690s",
+    "https://www.youtube.com/watch?v=Z7eKZv9WO68&t=2844s",
+    "https://www.youtube.com/watch?v=Z7eKZv9WO68&t=3245s",
+    "https://www.youtube.com/watch?v=Z7eKZv9WO68&t=4215s",
+    "https://steamcommunity.com/app/5601470/discussions/0/",
+    "https://gamethings.pro/steam/app/5601470/i-found-a-vault-full-of-gems-so-now-i-m-stealing-every-single-one/achievements/",
+    "https://completionist.me/steam/app/5601470/achievements",
+    "https://steamstat.io/app/5601470",
+    "https://vidpaper.com/watch?v=cQWdD2nkosU"
+  ]
+}

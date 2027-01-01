@@ -40,7 +40,7 @@ def main() -> int:
     guid_owner: dict[str, Path] = {}
 
     for path in paths:
-        if path.suffix == ".meta" or path.name.endswith(".gen.csproj"):
+        if path.suffix == ".meta" or path.name.endswith(".gen.csproj") or path.name.endswith(".gen.props"):
             continue
         meta = path.with_name(path.name + ".meta")
         if not meta.exists():
