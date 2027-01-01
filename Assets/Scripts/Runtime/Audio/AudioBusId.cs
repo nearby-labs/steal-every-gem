@@ -136,7 +136,8 @@ namespace StealEveryGem.Audio
 
         public void SetDynamicGain(AudioBusId bus, float linearGain)
         {
-            _dynamicGains[(int)bus] = AudioMath.Clamp01(linearGain);
+            // Dynamic gain is usually a duck, but reward stingers intentionally use a small positive trim.
+            _dynamicGains[(int)bus] = AudioMath.Clamp(linearGain, 0.0f, 1.25f);
         }
 
         public void SetTrimGain(AudioBusId bus, float linearGain)

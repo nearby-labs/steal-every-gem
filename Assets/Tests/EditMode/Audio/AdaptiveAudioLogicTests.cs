@@ -15,9 +15,11 @@ namespace StealEveryGem.Tests.Audio
             matrix.SetUserGain(AudioBusId.Gameplay, 0.5f);
             matrix.SetUserGain(AudioBusId.Gems, 0.5f);
             matrix.SetDynamicGain(AudioBusId.Music, 0.5f);
+            matrix.SetDynamicGain(AudioBusId.Stingers, 1.08f);
             matrix.SetTrimGain(AudioBusId.MusicPulse, 0.8f);
 
             Assert.AreEqual(0.25f, matrix.GetEffectiveGain(AudioBusId.Gems), 0.0001f);
+            Assert.AreEqual(1.08f, matrix.GetEffectiveGain(AudioBusId.Stingers), 0.0001f);
             Assert.AreEqual(0.4f, matrix.GetEffectiveGain(AudioBusId.MusicPulse), 0.0001f);
             Assert.AreEqual(1.0f, matrix.GetEffectiveGain(AudioBusId.Gems, includeUserGain: false, includeDynamicGain: false), 0.0001f);
         }
@@ -109,6 +111,14 @@ namespace StealEveryGem.Tests.Audio
             Assert.AreEqual(GemAudioAggregationMode.Stream, stream.Mode);
             Assert.AreEqual(1, stream.VoiceCount);
             Assert.Greater(stream.HighFrequencyDamping01, small.HighFrequencyDamping01);
+
+            float activeRate = aggregator.SmoothedGemsPerSecond;
+            for (int i = 0; i < 180; i++)
+            {
+                aggregator.Tick(1.0f / 60.0f);
+            }
+
+            Assert.Less(aggregator.SmoothedGemsPerSecond, activeRate);
 
             var reducedAggregator = new GemAudioAggregator();
             reducedAggregator.SetReducedIntensity(true);

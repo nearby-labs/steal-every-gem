@@ -49,7 +49,9 @@ namespace StealEveryGem.Audio
         private Transform? _listenerTransform;
         private AudioMonoDownmixFilter? _monoFilter;
         private AdaptiveMusicContext _musicContext = AdaptiveMusicContext.CreateDefault();
+        private AdaptiveMusicContext _externalMusicContext = AdaptiveMusicContext.CreateDefault();
         private AmbienceContext _ambienceContext = AmbienceContext.CreateDefault();
+        private AmbienceContext _externalAmbienceContext = AmbienceContext.CreateDefault();
         private AudioLoopHandle _gemStreamHandle;
         private string _gemStreamCueId = string.Empty;
         private double _gemStreamStopAt = -1.0;
@@ -61,6 +63,8 @@ namespace StealEveryGem.Audio
         private bool _shutdown;
         private bool _paused;
         private bool _firstSaleCompleted;
+        private bool _hasExternalMusicContext;
+        private bool _hasExternalAmbienceContext;
         private int _activeMachineLoops;
         private float _externalReward01;
 
@@ -125,6 +129,7 @@ namespace StealEveryGem.Audio
             _elapsedUnscaled += tick.UnscaledDeltaTime;
 
             _dynamicMix.Tick(dt);
+            _gemAggregator.Tick(dt);
             if (_busMatrix != null)
             {
                 _busMatrix.SetDynamicGain(AudioBusId.Music, _dynamicMix.MusicGain);
@@ -159,6 +164,16 @@ namespace StealEveryGem.Audio
 
         public bool TryPlayCue(string cueId, Vector3 position, bool spatial, float volumeScale = 1.0f, float pitchScale = 1.0f, int priorityOffset = 0, float delaySeconds = 0.0f)
         {
+            return TryPlayCueInternal(cueId, null, position, spatial, volumeScale, pitchScale, priorityOffset, delaySeconds);
+        }
+
+        public bool TryPlayCueOnBus(string cueId, AudioBusId busOverride, Vector3 position, bool spatial, float volumeScale = 1.0f, float pitchScale = 1.0f, int priorityOffset = 0, float delaySeconds = 0.0f)
+        {
+            return TryPlayCueInternal(cueId, busOverride, position, spatial, volumeScale, pitchScale, priorityOffset, delaySeconds);
+        }
+
+        private bool TryPlayCueInternal(string cueId, AudioBusId? busOverride, Vector3 position, bool spatial, float volumeScale, float pitchScale, int priorityOffset, float delaySeconds)
+        {
             if (_playback == null || string.IsNullOrEmpty(cueId))
             {
                 return false;
@@ -174,7 +189,7 @@ namespace StealEveryGem.Audio
                 pitchScale = 1.0f;
             }
 
-            bool played = _playback.Play(cueId, position, spatial, volumeScale, pitchScale, priorityOffset, delaySeconds);
+            bool played = _playback.Play(cueId, position, spatial, volumeScale, pitchScale, priorityOffset, delaySeconds, busOverride);
             if (played)
             {
                 AudioCueLibrary.TryGet(cueId, out AudioCueDefinition definition);
@@ -222,16 +237,26 @@ namespace StealEveryGem.Audio
         public void UnregisterMachineAnchor(MachineInstanceId machine)
         {
             _machineAnchors.Remove(machine);
+            if (_machineLoops.TryGetValue(machine, out AudioLoopHandle handle))
+            {
+                StopLoop(handle, 0.18f);
+                _machineLoops.Remove(machine);
+                _activeMachineLoops = Math.Max(0, _activeMachineLoops - 1);
+            }
         }
 
         public void SetMusicContext(in AdaptiveMusicContext context)
         {
             _externalReward01 = Math.Max(_externalReward01, AudioMath.Clamp01(context.RecentReward01));
+            _externalMusicContext = context;
+            _hasExternalMusicContext = true;
             _musicContext = context;
         }
 
         public void SetAmbienceContext(in AmbienceContext context)
         {
+            _externalAmbienceContext = context;
+            _hasExternalAmbienceContext = true;
             _ambienceContext = context;
         }
 
@@ -443,7 +468,25 @@ namespace StealEveryGem.Audio
 
         private void OnAudioCueRequested(AudioCueRequestedEvent evt)
         {
-            TryPlayCue(evt.CueId, evt.Position, evt.IsSpatial, evt.Volume, evt.Pitch, evt.Priority, 0.0f);
+            AudioBusId? missingCueBus = null;
+            if (!AudioCueLibrary.TryGet(evt.CueId, out AudioCueDefinition definition) || definition.CueId != evt.CueId)
+            {
+                missingCueBus = MapCoarseCueBus(evt.Bus);
+            }
+
+            TryPlayCueInternal(evt.CueId, missingCueBus, evt.Position, evt.IsSpatial, evt.Volume, evt.Pitch, evt.Priority, 0.0f);
+        }
+
+        private static AudioBusId MapCoarseCueBus(AudioCueBus bus)
+        {
+            switch (bus)
+            {
+                case AudioCueBus.Music: return AudioBusId.Music;
+                case AudioCueBus.Ambience: return AudioBusId.Ambience;
+                case AudioCueBus.Ui: return AudioBusId.Ui;
+                case AudioCueBus.Effects:
+                default: return AudioBusId.Gameplay;
+            }
         }
 
         private void OnGemCollectionStreamRequested(GemCollectionStreamRequestedEvent evt)
@@ -459,6 +502,13 @@ namespace StealEveryGem.Audio
         {
             if (evt.Result == null || evt.Result.ExtractedTotal <= 0)
             {
+                return;
+            }
+
+            if (evt.Request.SourceKind == ExcavationSourceKind.PlayerTool)
+            {
+                // The player lane emits the richer positional GemCollectionStreamRequestedEvent for every accepted
+                // tool action. Ignore the positional-information-poor ledger echo so manual extraction is not doubled.
                 return;
             }
 
@@ -587,7 +637,17 @@ namespace StealEveryGem.Audio
             }
 
             MachineInstanceId id = evt.After.Id;
-            bool hadLoop = _machineLoops.TryGetValue(id, out AudioLoopHandle existingHandle) && existingHandle.IsValid;
+            bool hadLoop = _machineLoops.TryGetValue(id, out AudioLoopHandle existingHandle) &&
+                           existingHandle.IsValid &&
+                           _loops != null &&
+                           _loops.IsLoopActive(existingHandle) &&
+                           !_loops.IsLoopStopping(existingHandle);
+            if (_machineLoops.TryGetValue(id, out AudioLoopHandle staleHandle) && !hadLoop)
+            {
+                _machineLoops.Remove(id);
+                _activeMachineLoops = Math.Max(0, _activeMachineLoops - 1);
+            }
+
             bool becameActive = evt.After.OperationalState == MachineOperationalState.Active;
             bool stateChanged = evt.Before == null || evt.Before.OperationalState != evt.After.OperationalState;
             if (stateChanged)
@@ -653,6 +713,7 @@ namespace StealEveryGem.Audio
         {
             TryPlayCue(AudioCueIds.StingerHatch, Vector3.zero, false, 1.0f, 1.0f, 12, 0.0f);
             _hatchOpenUntil = _elapsedUnscaled + 4.0;
+            SetCurrentChamber(evt.DestinationChamber);
             PrepareMusicChamber(evt.DestinationChamber);
         }
 
@@ -698,30 +759,54 @@ namespace StealEveryGem.Audio
         {
             float rate01 = AudioMath.Clamp01(_gemAggregator.SmoothedGemsPerSecond / 80.0f);
             _externalReward01 = AudioMath.MoveTowards(_externalReward01, 0.0f, Math.Max(0.0f, deltaSeconds) * 0.55f);
-            _musicContext.CollectionRate01 = rate01;
-            _musicContext.Automation01 = AudioMath.Clamp01(_activeMachineLoops / 8.0f);
-            _musicContext.RecentReward01 = Math.Max(_dynamicMix.Reward01, _externalReward01);
-            _musicContext.CompletionHush = _completionHushUntil >= 0.0 && _elapsedUnscaled < _completionHushUntil;
+            bool completionHushEvent = _completionHushUntil >= 0.0 && _elapsedUnscaled < _completionHushUntil;
             if (_completionHushUntil >= 0.0 && _elapsedUnscaled >= _completionHushUntil)
             {
                 _completionHushUntil = -1.0;
             }
 
-            if (_gemLedger != null && _musicContext.Chamber != ChamberId.None)
+            AdaptiveMusicContext mergedMusic = _hasExternalMusicContext ? _externalMusicContext : _musicContext;
+            if (!_hasExternalMusicContext)
             {
-                long original = _gemLedger.GetOriginalCount(_musicContext.Chamber);
-                long remaining = _gemLedger.GetRemainingCount(_musicContext.Chamber);
-                _musicContext.RemainingGems01 = original > 0 ? AudioMath.Clamp01(remaining / (float)original) : 1.0f;
+                mergedMusic.CollectionRate01 = rate01;
+                mergedMusic.Automation01 = AudioMath.Clamp01(_activeMachineLoops / 8.0f);
+                if (_gemLedger != null && mergedMusic.Chamber != ChamberId.None)
+                {
+                    long original = _gemLedger.GetOriginalCount(mergedMusic.Chamber);
+                    long remaining = _gemLedger.GetRemainingCount(mergedMusic.Chamber);
+                    mergedMusic.RemainingGems01 = original > 0 ? AudioMath.Clamp01(remaining / (float)original) : 1.0f;
+                }
             }
 
-            _ambienceContext.HatchOpen = _hatchOpenUntil >= 0.0 && _elapsedUnscaled < _hatchOpenUntil;
+            float contextReward = _hasExternalMusicContext ? mergedMusic.RecentReward01 : 0.0f;
+            mergedMusic.RecentReward01 = Math.Max(contextReward, Math.Max(_dynamicMix.Reward01, _externalReward01));
+            mergedMusic.CompletionHush = completionHushEvent || (_hasExternalMusicContext && mergedMusic.CompletionHush);
+            mergedMusic.IsPaused = _paused;
+            _musicContext = mergedMusic;
+
+            bool hatchOpenEvent = _hatchOpenUntil >= 0.0 && _elapsedUnscaled < _hatchOpenUntil;
             if (_hatchOpenUntil >= 0.0 && _elapsedUnscaled >= _hatchOpenUntil)
             {
                 _hatchOpenUntil = -1.0;
             }
 
-            _musicContext.IsPaused = _paused;
-            _ambienceContext.IsPaused = _paused;
+            AmbienceContext mergedAmbience = _hasExternalAmbienceContext ? _externalAmbienceContext : _ambienceContext;
+            mergedAmbience.HatchOpen = hatchOpenEvent || (_hasExternalAmbienceContext && mergedAmbience.HatchOpen);
+            mergedAmbience.IsPaused = _paused;
+            _ambienceContext = mergedAmbience;
+        }
+
+        private void SetCurrentChamber(ChamberId chamber)
+        {
+            if (chamber == ChamberId.None)
+            {
+                return;
+            }
+
+            _musicContext.Chamber = chamber;
+            _externalMusicContext.Chamber = chamber;
+            _ambienceContext.Chamber = chamber;
+            _externalAmbienceContext.Chamber = chamber;
         }
 
         private void UpdateMachineLoopPositions()

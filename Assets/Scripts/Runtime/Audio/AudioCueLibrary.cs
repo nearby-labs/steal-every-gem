@@ -115,7 +115,7 @@ namespace StealEveryGem.Audio
                 definitions.Add(new AudioCueDefinition(
                     AudioCueIds.GetGemStreamCue(gem), AudioBusId.Gems, ProceduralSoundKind.GemStreamLoop, i,
                     frequency, 2.0f, brilliance, 0.62f, 58.0f + depth01 * 24.0f, true, true, 2,
-                    0.64f, 1.0f, 8.0f, 0.8f, 0.0f, 4, 35, AudioSpatialSettings.Gem));
+                    0.64f, 1.0f, 8.0f, 0.8f, 0.0f, 4, 60, AudioSpatialSettings.Gem));
             }
 
             definitions.Add(new AudioCueDefinition(
@@ -150,7 +150,7 @@ namespace StealEveryGem.Audio
                 definitions.Add(new AudioCueDefinition(
                     AudioCueIds.GetToolLoopCue(tool), AudioBusId.ToolsPlayer, ProceduralSoundKind.ToolLoop, tier,
                     frequency, 2.0f, 0.52f + i * 0.03f, 0.56f, 7.0f + i * 1.5f, true, true, 1,
-                    0.56f, 1.0f, 7.0f, 0.8f, 0.0f, 3, 45, AudioSpatialSettings.PlayerTool));
+                    0.56f, 1.0f, 7.0f, 0.8f, 0.0f, 3, 55, AudioSpatialSettings.PlayerTool));
             }
 
             definitions.Add(new AudioCueDefinition(
@@ -261,7 +261,7 @@ namespace StealEveryGem.Audio
             definitions.Add(new AudioCueDefinition(
                 cueId, AudioBusId.AmbienceBeds, ProceduralSoundKind.AmbienceLoop, subtype,
                 baseFrequency, 4.0f, 0.42f, 0.35f, 2.0f, false, true, 1,
-                0.74f, 1.0f, 0.0f, 0.0f, 0.0f, 2, 15, AudioSpatialSettings.NonSpatial));
+                0.74f, 1.0f, 0.0f, 0.0f, 0.0f, 2, 70, AudioSpatialSettings.NonSpatial));
         }
 
         private static void AddMusicStem(List<AudioCueDefinition> definitions, string cueId, MusicLayerId layer, AudioBusId bus)
@@ -269,7 +269,7 @@ namespace StealEveryGem.Audio
             definitions.Add(new AudioCueDefinition(
                 cueId, bus, ProceduralSoundKind.MusicStem, (int)layer,
                 110.0f, (float)ProceduralSoundRenderer.MusicLoopSeconds, 0.55f, 0.5f, 0.0f, false, true, 3,
-                0.92f, 1.0f, 0.0f, 0.0f, 0.0f, 1, 0, AudioSpatialSettings.NonSpatial));
+                0.92f, 1.0f, 0.0f, 0.0f, 0.0f, 1, 90, AudioSpatialSettings.NonSpatial));
         }
 
         private static void AddPlayerIntegrationCues(List<AudioCueDefinition> definitions)

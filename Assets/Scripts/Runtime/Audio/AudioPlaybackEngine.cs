@@ -93,6 +93,7 @@ namespace StealEveryGem.Audio
                 return;
             }
 
+            bool complete = true;
             for (int i = 0; i < AudioBusHierarchy.BusCount; i++)
             {
                 AudioBusId bus = (AudioBusId)i;
@@ -101,7 +102,31 @@ namespace StealEveryGem.Audio
                 {
                     _groups[i] = matches[0];
                 }
+                else
+                {
+                    complete = false;
+                }
             }
+
+            if (!complete || !HasRequiredExposedParameters(_mixer))
+            {
+                // A partial mixer would silently discard user channel gains for unrouted buses or unexposed
+                // parameters. Prefer the exact deterministic matrix fallback; central integration can regenerate it.
+                Array.Clear(_groups, 0, _groups.Length);
+                _mixer = null;
+            }
+        }
+
+        private static bool HasRequiredExposedParameters(AudioMixer mixer)
+        {
+            return mixer.GetFloat(AudioMixerParameterNames.MasterVolume, out _) &&
+                   mixer.GetFloat(AudioMixerParameterNames.MusicVolume, out _) &&
+                   mixer.GetFloat(AudioMixerParameterNames.AmbienceVolume, out _) &&
+                   mixer.GetFloat(AudioMixerParameterNames.GameplayVolume, out _) &&
+                   mixer.GetFloat(AudioMixerParameterNames.UiVolume, out _) &&
+                   mixer.GetFloat(AudioMixerParameterNames.StingersVolume, out _) &&
+                   mixer.GetFloat(AudioMixerParameterNames.MachinesVolume, out _) &&
+                   mixer.GetFloat(AudioMixerParameterNames.DronesVolume, out _);
         }
 
         private void ConfigureDefaultTrims()
@@ -117,7 +142,7 @@ namespace StealEveryGem.Audio
             _busMatrix.SetTrimGain(AudioBusId.Stingers, AudioMath.DecibelsToLinear(-2.0f));
         }
 
-        public bool Play(string cueId, Vector3 position, bool spatial, float volumeScale, float pitchScale, int priorityOffset, float delaySeconds)
+        public bool Play(string cueId, Vector3 position, bool spatial, float volumeScale, float pitchScale, int priorityOffset, float delaySeconds, AudioBusId? busOverride = null)
         {
             if (_disposed || string.IsNullOrEmpty(cueId))
             {
@@ -153,7 +178,8 @@ namespace StealEveryGem.Audio
             AudioClip clip = _clipCache.GetClip(definition.CreateRecipe(variant));
             float randomVolume = AudioMath.DecibelsToLinear(((float)_random.NextDouble() * 2.0f - 1.0f) * definition.VolumeVariationDb);
             float randomPitch = AudioMath.CentsToPitch(((float)_random.NextDouble() * 2.0f - 1.0f) * definition.PitchVariationCents);
-            float gain = definition.Volume * volumeScale * randomVolume * GetPlaybackGain(definition.Bus);
+            AudioBusId playbackBus = busOverride ?? definition.Bus;
+            float gain = definition.Volume * volumeScale * randomVolume * GetPlaybackGain(playbackBus);
             float pitch = definition.Pitch * pitchScale * randomPitch;
 
             voice.StartPlayback(
@@ -166,8 +192,9 @@ namespace StealEveryGem.Audio
                 pitch,
                 priority,
                 Math.Max(0.0f, delaySeconds),
-                GetMixerGroup(definition.Bus),
-                _reducedIntensity && IsComfortSensitive(definition.Bus));
+                GetMixerGroup(playbackBus),
+                IsComfortSensitive(playbackBus),
+                _reducedIntensity && IsComfortSensitive(playbackBus));
 
             if (_paused)
             {
@@ -308,6 +335,11 @@ namespace StealEveryGem.Audio
             }
         }
 
+        internal int NextVariant(AudioCueDefinition definition)
+        {
+            return _variantSelectors[definition.Index].Next(_random);
+        }
+
         internal float GetPlaybackGain(AudioBusId bus)
         {
             bool mixerHandlesUserGain = _mixer != null;
@@ -437,7 +469,8 @@ namespace StealEveryGem.Audio
                 int priority,
                 float delaySeconds,
                 AudioMixerGroup? outputGroup,
-                bool comfortSensitive)
+                bool comfortSensitive,
+                bool comfortFilterActive)
             {
                 CueIndex = cueIndex;
                 Priority = priority;
@@ -465,7 +498,7 @@ namespace StealEveryGem.Audio
                     _source.dopplerLevel = 0.0f;
                 }
 
-                SetComfortFilter(comfortSensitive);
+                SetComfortFilter(comfortFilterActive);
                 Active = true;
                 double effectiveDelay = Math.Max(0.0f, delaySeconds);
                 if (effectiveDelay > 0.0001)
@@ -487,7 +520,6 @@ namespace StealEveryGem.Audio
 
             public void SetComfortFilter(bool enabled)
             {
-                ComfortSensitive = enabled;
                 _lowPass.enabled = enabled;
                 _lowPass.cutoffFrequency = enabled ? 6800.0f : 22000.0f;
             }

@@ -73,6 +73,22 @@ namespace StealEveryGem.Audio
             _smoothedGemsPerSecond = 0.0f;
         }
 
+        /// <summary>Decays the rate estimate while no new collection events arrive; presentation-only and allocation-free.</summary>
+        public void Tick(float deltaSeconds)
+        {
+            if (_smoothedGemsPerSecond <= 0.0f)
+            {
+                return;
+            }
+
+            float decay = (float)Math.Exp(-Math.Max(0.0f, deltaSeconds) * 0.9f);
+            _smoothedGemsPerSecond *= decay;
+            if (_smoothedGemsPerSecond < 0.01f)
+            {
+                _smoothedGemsPerSecond = 0.0f;
+            }
+        }
+
         public GemAudioPlan PlanCollection(long gemCount, float durationSeconds, int toolTier, double nowSeconds)
         {
             if (gemCount <= 0)

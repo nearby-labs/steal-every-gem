@@ -47,13 +47,14 @@ namespace StealEveryGem.Audio
             }
 
             AudioCueLibrary.TryGet(request.CueId, out AudioCueDefinition definition);
-            LoopSlot? slot = AcquireSlot();
+            LoopSlot? slot = AcquireSlot(definition.Priority);
             if (slot == null)
             {
                 return AudioLoopHandle.Invalid;
             }
 
-            AudioClip clip = _engine.ClipCache.GetClip(definition.CreateRecipe(0));
+            AudioClip clip = _engine.ClipCache.GetClip(definition.CreateRecipe(_engine.NextVariant(definition)));
+            AudioBusId playbackBus = request.BusOverride ?? definition.Bus;
             int handle = _nextHandle++;
             if (_nextHandle == int.MaxValue)
             {
@@ -64,14 +65,16 @@ namespace StealEveryGem.Audio
                 handle,
                 clip,
                 definition,
+                playbackBus,
                 request.Position,
                 request.Spatial,
                 request.VolumeScale,
                 request.PitchScale,
                 Math.Max(0.01f, request.FadeInSeconds),
-                _engine.GetMixerGroup(definition.Bus),
-                _engine.GetPlaybackGain(definition.Bus),
-                _engine.ReducedIntensity && AudioPlaybackEngine.IsComfortSensitive(definition.Bus));
+                _engine.GetMixerGroup(playbackBus),
+                _engine.GetPlaybackGain(playbackBus),
+                AudioPlaybackEngine.IsComfortSensitive(playbackBus),
+                _engine.ReducedIntensity);
 
             if (_paused)
             {
@@ -226,7 +229,7 @@ namespace StealEveryGem.Audio
             return null;
         }
 
-        private LoopSlot? AcquireSlot()
+        private LoopSlot? AcquireSlot(int newPriority)
         {
             for (int i = 0; i < _loops.Length; i++)
             {
@@ -234,6 +237,23 @@ namespace StealEveryGem.Audio
                 {
                     return _loops[i];
                 }
+            }
+
+            LoopSlot? victim = null;
+            for (int i = 0; i < _loops.Length; i++)
+            {
+                LoopSlot candidate = _loops[i];
+                if (victim == null || candidate.Priority < victim.Priority || (candidate.Priority == victim.Priority && candidate.Handle < victim.Handle))
+                {
+                    victim = candidate;
+                }
+            }
+
+            if (victim != null && victim.Priority <= newPriority)
+            {
+                victim.Release();
+                ActiveLoopCount = Math.Max(0, ActiveLoopCount - 1);
+                return victim;
             }
 
             return null;
@@ -273,12 +293,15 @@ namespace StealEveryGem.Audio
 
             public bool ComfortSensitive { get; private set; }
 
+            public int Priority { get; private set; }
+
             public bool Stopping => _stopping;
 
             public void Start(
                 int handle,
                 AudioClip clip,
                 AudioCueDefinition definition,
+                AudioBusId playbackBus,
                 Vector3 position,
                 bool spatial,
                 float volumeScale,
@@ -286,12 +309,14 @@ namespace StealEveryGem.Audio
                 float fadeInSeconds,
                 UnityEngine.Audio.AudioMixerGroup? group,
                 float playbackGain,
-                bool comfortSensitive)
+                bool comfortSensitive,
+                bool reducedIntensity)
             {
                 Handle = handle;
-                Bus = definition.Bus;
+                Bus = playbackBus;
                 BaseVolume = definition.Volume * volumeScale;
                 BasePitch = definition.Pitch;
+                Priority = definition.Priority;
                 ParameterVolume = 1.0f;
                 ParameterPitch = pitchScale;
                 ComfortSensitive = comfortSensitive;
@@ -325,7 +350,7 @@ namespace StealEveryGem.Audio
                 Active = true;
                 Source.volume = 0.0f;
                 Source.Play();
-                Tick(0.0f, playbackGain, comfortSensitive);
+                Tick(0.0f, playbackGain, reducedIntensity);
             }
 
             public void BeginStop(float fadeOutSeconds)
@@ -395,6 +420,7 @@ namespace StealEveryGem.Audio
                 ParameterVolume = 1.0f;
                 ParameterPitch = 1.0f;
                 ComfortSensitive = false;
+                Priority = 0;
                 _fade = 0.0f;
                 _fadeTarget = 0.0f;
                 _stopping = false;

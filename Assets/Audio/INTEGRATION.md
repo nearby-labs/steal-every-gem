@@ -27,6 +27,7 @@ Direct continuous-tool hook pattern:
 - `StartLoop(new AudioLoopRequest(AudioCueIds.GetToolLoopCue(tool), position, true, 1f, 1f, 0.08f))` when hold-to-dig begins
 - `SetLoopPosition`, `SetLoopParameters` while digging
 - `StopLoop(handle, 0.12f)` when digging ends or the tool changes
+- pass `AudioBusId.ToolsCoop` as the optional loop bus override, or call `TryPlayCueOnBus`, for remote-player tool voices; omit the override for local/player-authored routing
 
 ## Machine/world integration requirements
 
@@ -34,7 +35,7 @@ Foundation machine events do not carry world positions. Machine or world present
 - `IAudioPresentationService.RegisterMachineAnchor(machineId, transform)` when a machine instance is spawned or loaded
 - `IAudioPresentationService.UnregisterMachineAnchor(machineId)` when it is destroyed
 
-Without anchors, machine one-shots/loops still function but are non-spatial. Anchors make machine loops positional and update moving machines each tick.
+Without anchors, machine one-shots/loops still function but are non-spatial. Anchors make machine loops positional and update moving machines each tick. On the machines branch, world physical placement is intentionally abstracted behind `IMachineWorldAnchorResolver`; central/world integration should use that resolver to create or locate each machine `Transform` and then register it here. The audio lane cannot reference that machines-lane type before the branches merge.
 
 ## Adaptive music and ambience inputs
 
@@ -64,5 +65,7 @@ UI should use the existing cue ids (`ui.hover`, `ui.confirm`, `ui.back`, `ui.den
 1. Foundation has no typed tool-use begin/end event. Continuous tool loops need either direct `IAudioPresentationService` calls or a central exact-type event extension.
 2. Foundation `AudioCueRequestedEvent` carries no player index. Multiplayer local/remote voice routing currently relies on emitter volume/priority and the separate `ToolsPlayer`/`ToolsCoop` bus chosen by integration, not automatic player-index routing.
 3. Machine events carry identity/state but no transform; use the explicit anchor registration hooks above.
-4. `GemsExcavatedEvent` has no world position, so ledger-only excavation audio is non-spatial unless the player/world lane emits the richer `GemCollectionStreamRequestedEvent` or direct positional cue.
+4. `GemsExcavatedEvent` has no world position. Audio intentionally ignores `ExcavationSourceKind.PlayerTool` ledger echoes and expects the player/world lane to emit the richer positional `GemCollectionStreamRequestedEvent` for accepted player actions; otherwise player extraction would be doubled. Non-player excavation sources still use the ledger event as non-spatial fallback audio.
 5. The mixer asset is generated in-editor by reflection because Unity's mixer controller authoring API is internal. Runtime remains functional without it, but the asset should be generated once in a licensed editor and committed by central asset integration if desired.
+6. `feature/machines-automation` adds richer exact events (payload queued/delivered, drone dispatched, tube connection, laser target, net haul, swarm expansion). Foundation machine state/processed events already produce functional audio; after central merge, audio may subscribe to those richer types for more specific machine-detail cues without changing gameplay contracts.
+7. `GemCollectionStreamRequestedEvent` has total count but no gem composition. Audio currently chooses a chamber-appropriate dominant gem timbre; central integration may extend or supplement the presentation event with exact gem stacks if per-gem mixed-stream timbre is required.

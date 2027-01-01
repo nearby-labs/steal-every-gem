@@ -37,7 +37,7 @@ namespace StealEveryGem.Audio
 
     public readonly struct AudioLoopRequest
     {
-        public AudioLoopRequest(string cueId, Vector3 position, bool spatial, float volumeScale, float pitchScale, float fadeInSeconds)
+        public AudioLoopRequest(string cueId, Vector3 position, bool spatial, float volumeScale, float pitchScale, float fadeInSeconds, AudioBusId? busOverride = null)
         {
             CueId = cueId ?? string.Empty;
             Position = position;
@@ -45,6 +45,7 @@ namespace StealEveryGem.Audio
             VolumeScale = volumeScale;
             PitchScale = pitchScale;
             FadeInSeconds = Math.Max(0.0f, fadeInSeconds);
+            BusOverride = busOverride;
         }
 
         public string CueId { get; }
@@ -59,9 +60,12 @@ namespace StealEveryGem.Audio
 
         public float FadeInSeconds { get; }
 
-        public static AudioLoopRequest NonSpatial(string cueId, float volumeScale = 1.0f, float pitchScale = 1.0f)
+        /// <summary>Optional detailed bus override for local/remote tool routing; null uses the cue's authored bus.</summary>
+        public AudioBusId? BusOverride { get; }
+
+        public static AudioLoopRequest NonSpatial(string cueId, float volumeScale = 1.0f, float pitchScale = 1.0f, AudioBusId? busOverride = null)
         {
-            return new AudioLoopRequest(cueId, Vector3.zero, false, volumeScale, pitchScale, 0.15f);
+            return new AudioLoopRequest(cueId, Vector3.zero, false, volumeScale, pitchScale, 0.15f, busOverride);
         }
     }
 
@@ -141,6 +145,9 @@ namespace StealEveryGem.Audio
     public interface IAudioPresentationService
     {
         bool TryPlayCue(string cueId, Vector3 position, bool spatial, float volumeScale = 1.0f, float pitchScale = 1.0f, int priorityOffset = 0, float delaySeconds = 0.0f);
+
+        /// <summary>Plays a cue through an explicit detailed bus, primarily for local-player versus remote-player tool routing.</summary>
+        bool TryPlayCueOnBus(string cueId, AudioBusId busOverride, Vector3 position, bool spatial, float volumeScale = 1.0f, float pitchScale = 1.0f, int priorityOffset = 0, float delaySeconds = 0.0f);
 
         AudioLoopHandle StartLoop(in AudioLoopRequest request);
 

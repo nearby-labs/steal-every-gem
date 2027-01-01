@@ -14,6 +14,7 @@ namespace StealEveryGem.Audio
         private AudioSource? _source;
         private AudioLowPassFilter? _lowPass;
         private Transform? _listener;
+        private readonly RaycastHit[] _hits = new RaycastHit[8];
         private float _timeUntilProbe;
         private bool _enabledForSpatial;
         private bool _searchedForListener;
@@ -71,9 +72,20 @@ namespace StealEveryGem.Audio
                 bool occluded = false;
                 if (distance > 0.25f)
                 {
-                    occluded = Physics.Linecast(from, to, out RaycastHit hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
-                               hit.transform != _source.transform &&
-                               !hit.transform.IsChildOf(_source.transform);
+                    Vector3 direction = delta / distance;
+                    int hitCount = Physics.RaycastNonAlloc(new Ray(from, direction), _hits, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                    for (int hitIndex = 0; hitIndex < hitCount; hitIndex++)
+                    {
+                        RaycastHit hit = _hits[hitIndex];
+                        bool emitterHousing = hit.distance >= distance - 0.35f;
+                        bool listenerHousing = hit.distance <= 0.25f;
+                        bool ownTransform = hit.transform == _source.transform || hit.transform.IsChildOf(_source.transform);
+                        if (!emitterHousing && !listenerHousing && !ownTransform)
+                        {
+                            occluded = true;
+                            break;
+                        }
+                    }
                 }
 
                 IsOccluded = occluded;
