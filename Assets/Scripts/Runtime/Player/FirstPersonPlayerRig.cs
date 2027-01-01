@@ -27,6 +27,7 @@ namespace StealEveryGem.Player
         [SerializeField] private float standingEyeY = 1.62f;
         [SerializeField] private float crouchedEyeY = 1.05f;
         [SerializeField] private bool configureControllerDimensions = true;
+        [SerializeField] private bool lockCursorWhenInputEnabled = true;
 
         private CharacterController? _characterController;
         private CharacterControllerBodyAdapter? _bodyAdapter;
@@ -36,6 +37,7 @@ namespace StealEveryGem.Player
         private bool _registered;
         private PlayerToolViewmodelRig? _viewmodelRig;
         private FirstPersonCameraController? _cameraController;
+        private bool _cursorLockedByRig;
 
         public int PlayerIndex => playerIndex;
 
@@ -94,6 +96,7 @@ namespace StealEveryGem.Player
         private void OnEnable()
         {
             TryRegisterRuntimeService();
+            ApplyCursorLock();
         }
 
         private void OnDisable()
@@ -104,6 +107,7 @@ namespace StealEveryGem.Player
             }
 
             _registered = false;
+            ReleaseCursorLock();
         }
 
         private void Update()
@@ -169,6 +173,31 @@ namespace StealEveryGem.Player
             {
                 _viewmodelRig.SetPresentationMotion(moveInput, lookDegrees, grounded, crouchAmount);
             }
+        }
+
+
+        private void ApplyCursorLock()
+        {
+            if (!lockCursorWhenInputEnabled || !InputEnabled || _cursorLockedByRig)
+            {
+                return;
+            }
+
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+            _cursorLockedByRig = true;
+        }
+
+        private void ReleaseCursorLock()
+        {
+            if (!_cursorLockedByRig)
+            {
+                return;
+            }
+
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            _cursorLockedByRig = false;
         }
 
         private void TryRegisterRuntimeService()
