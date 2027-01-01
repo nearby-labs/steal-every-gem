@@ -1,0 +1,20 @@
+{
+  "name": "StealEveryGem.Player.EditModeTests",
+  "rootNamespace": "StealEveryGem.Tests.Player",
+  "references": [
+    "StealEveryGem.Runtime",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "autoReferenced": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "noEngineReferences": false
+}
