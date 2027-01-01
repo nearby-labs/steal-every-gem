@@ -79,6 +79,35 @@ namespace StealEveryGem.Tests.Core
         }
 
         [Test]
+        public void FileStore_MigrationDoesNotReuseCaseInsensitiveSlotNames()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "steal-every-gem-save-tests-" + Path.GetRandomFileName());
+            try
+            {
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(Path.Combine(directory, "legacycase.json"), "canonical");
+                File.WriteAllText(Path.Combine(directory, "LegacyCase.json"), "legacy");
+                File.WriteAllText(Path.Combine(directory, "LegacyCase-Legacy-1.json"), "unrelated");
+                var store = new FileSaveSlotStore(directory);
+
+                var slots = store.ListSlots();
+
+                Assert.AreEqual(3, slots.Count);
+                Assert.IsTrue(store.Exists("legacycase-legacy-1"));
+                Assert.AreEqual("unrelated", store.Read("legacycase-legacy-1"));
+                Assert.IsTrue(store.Exists("legacycase-legacy-2"));
+                Assert.AreEqual("legacy", store.Read("legacycase-legacy-2"));
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, true);
+                }
+            }
+        }
+
+        [Test]
         public void FileStore_NormalizesSlotCaseAndOverwritesCleanly()
         {
             string directory = Path.Combine(Path.GetTempPath(), "steal-every-gem-save-tests-" + Path.GetRandomFileName());

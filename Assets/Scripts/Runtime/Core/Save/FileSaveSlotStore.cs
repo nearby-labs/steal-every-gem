@@ -227,11 +227,31 @@ namespace StealEveryGem.Core.Save
                 int baseLength = Math.Min(canonicalName.Length, 64 - suffixText.Length);
                 string candidate = canonicalName.Substring(0, baseLength) + suffixText;
                 suffix++;
-                if (SaveNaming.IsValidSlotId(candidate) && !File.Exists(GetPath(candidate)))
+                if (SaveNaming.IsValidSlotId(candidate) && !FileExistsAnyCase(candidate))
                 {
                     return candidate;
                 }
             }
+        }
+
+        private bool FileExistsAnyCase(string slotId)
+        {
+            if (!Directory.Exists(_directory))
+            {
+                return false;
+            }
+
+            string[] files = Directory.GetFiles(_directory, "*.json", SearchOption.TopDirectoryOnly);
+            for (int i = 0; i < files.Length; i++)
+            {
+                string name = Path.GetFileNameWithoutExtension(files[i]);
+                if (string.Equals(name, slotId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private string? FindLegacyPath(string normalizedSlotId)
