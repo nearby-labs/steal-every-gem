@@ -1,0 +1,20 @@
+{
+  "name": "StealEveryGem.VFX.EditModeTests",
+  "rootNamespace": "StealEveryGem.Tests.VFX",
+  "references": [
+    "StealEveryGem.Runtime",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "autoReferenced": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "noEngineReferences": false
+}
