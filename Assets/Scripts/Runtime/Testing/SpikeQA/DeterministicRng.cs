@@ -25,7 +25,12 @@ namespace StealEveryGem.Testing.SpikeQA
 
         public uint NextUInt()
         {
-            uint result = RotateLeft(_state1 * 5U, 7) * 9U;
+            uint result;
+            unchecked
+            {
+                result = RotateLeft(_state1 * 5U, 7) * 9U;
+            }
+
             uint t = _state1 << 9;
 
             _state2 ^= _state0;

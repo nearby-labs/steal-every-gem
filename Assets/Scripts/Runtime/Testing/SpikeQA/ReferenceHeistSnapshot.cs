@@ -137,6 +137,10 @@ namespace StealEveryGem.Testing.SpikeQA
             {
                 violations.Add(new InvariantViolation("rng-shape", "rngState", "RNG state must contain exactly four values."));
             }
+            else if (snapshot.RngState[0] == 0U && snapshot.RngState[1] == 0U && snapshot.RngState[2] == 0U && snapshot.RngState[3] == 0U)
+            {
+                violations.Add(new InvariantViolation("rng-zero-state", "rngState", "The all-zero xoshiro RNG state is invalid."));
+            }
         }
 
         private static void ValidateArray(IReadOnlyList<long> values, string path, List<InvariantViolation> violations)

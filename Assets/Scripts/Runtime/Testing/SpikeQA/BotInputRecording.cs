@@ -4,6 +4,10 @@ using System.Collections.ObjectModel;
 
 namespace StealEveryGem.Testing.SpikeQA
 {
+    /// <summary>
+    /// Sparse canonical bot input tape. Movement axes and buttons persist until the next sample, while look deltas
+    /// and tool selection are edge-triggered only on the exact sample tick.
+    /// </summary>
     public sealed class BotInputRecording
     {
         public BotInputRecording(uint seed, int ticksPerSecond, IList<BotInputSample> samples)
@@ -43,18 +47,24 @@ namespace StealEveryGem.Testing.SpikeQA
                 throw new ArgumentOutOfRangeException(nameof(tick));
             }
 
-            BotInputSample active = BotInputSample.Neutral;
-            for (int i = 0; i < Samples.Count; i++)
+            int low = 0;
+            int high = Samples.Count - 1;
+            int best = -1;
+            while (low <= high)
             {
-                if (Samples[i].Tick > tick)
+                int middle = low + ((high - low) / 2);
+                if (Samples[middle].Tick <= tick)
                 {
-                    break;
+                    best = middle;
+                    low = middle + 1;
                 }
-
-                active = Samples[i];
+                else
+                {
+                    high = middle - 1;
+                }
             }
 
-            return active;
+            return best >= 0 ? Samples[best] : BotInputSample.Neutral;
         }
 
         public string ComputeCanonicalHash()

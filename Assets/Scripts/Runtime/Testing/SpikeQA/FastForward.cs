@@ -176,12 +176,18 @@ namespace StealEveryGem.Testing.SpikeQA
             }
 
             string initialState = simulation.SerializeState();
-            FastForwardReport first = Run(simulation, commandSourceFactory(), settings);
-            simulation.RestoreState(initialState);
-            FastForwardReport second = Run(simulation, commandSourceFactory(), settings);
-            long mismatchTick = FindFirstMismatch(first, second);
-            simulation.RestoreState(initialState);
-            return new DeterminismVerificationReport(mismatchTick < 0, mismatchTick, first, second);
+            try
+            {
+                FastForwardReport first = Run(simulation, commandSourceFactory(), settings);
+                simulation.RestoreState(initialState);
+                FastForwardReport second = Run(simulation, commandSourceFactory(), settings);
+                long mismatchTick = FindFirstMismatch(first, second);
+                return new DeterminismVerificationReport(mismatchTick < 0, mismatchTick, first, second);
+            }
+            finally
+            {
+                simulation.RestoreState(initialState);
+            }
         }
 
         private static long FindFirstMismatch(FastForwardReport first, FastForwardReport second)

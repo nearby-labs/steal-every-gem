@@ -77,6 +77,30 @@ namespace StealEveryGem.Tests.SpikeQA
         }
 
         [Test]
+        public void OversizedSerializedGemCountsFailAsFormatCorruption()
+        {
+            ReferenceHeistConfig config = ReferenceHeistConfig.CreateBaseline(ticksPerSecond: 30, seed: 2028U);
+            var simulation = new ReferenceHeistSimulation(config);
+            string canonicalPayload = simulation.SerializeState();
+            const string key = "layer-remaining=";
+            int valueStart = canonicalPayload.IndexOf(key, StringComparison.Ordinal) + key.Length;
+            int valueEnd = canonicalPayload.IndexOf(',', valueStart);
+            string corrupted = canonicalPayload.Substring(0, valueStart)
+                + long.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + canonicalPayload.Substring(valueEnd);
+
+            Assert.Throws<FormatException>(() => simulation.RestoreState(corrupted));
+
+            const string rngKey = "rng-state=";
+            int rngStart = canonicalPayload.IndexOf(rngKey, StringComparison.Ordinal);
+            int rngLineEnd = canonicalPayload.IndexOf('\n', rngStart);
+            string zeroRngState = canonicalPayload.Substring(0, rngStart)
+                + rngKey + "00000000,00000000,00000000,00000000"
+                + canonicalPayload.Substring(rngLineEnd);
+            Assert.Throws<FormatException>(() => simulation.RestoreState(zeroRngState));
+        }
+
+        [Test]
         public void RegressionComparerReportsFirstLineDifferences()
         {
             RegressionComparison clean = RegressionTextComparer.Compare("a\nb\nc", "a\nb\nc");

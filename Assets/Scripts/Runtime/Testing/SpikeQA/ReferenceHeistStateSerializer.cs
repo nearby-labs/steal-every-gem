@@ -149,6 +149,13 @@ namespace StealEveryGem.Testing.SpikeQA
                 throw new FormatException("Serialized heist state uses a different fixed-step rate.");
             }
 
+            long[] layerRemaining = ParseLongArray(values["layer-remaining"], "layer-remaining");
+            long[] bagGems = ParseLongArray(values["bag-gems"], "bag-gems");
+            long[] fencedGems = ParseLongArray(values["fenced-gems"], "fenced-gems");
+            ValidateGemArrayWithinQuota(layerRemaining, config.LayerGemQuotas, "layer-remaining");
+            ValidateGemArrayWithinQuota(bagGems, config.LayerGemQuotas, "bag-gems");
+            ValidateGemArrayWithinQuota(fencedGems, config.LayerGemQuotas, "fenced-gems");
+
             return new ReferenceHeistSnapshot(
                 ParseInt64(values["tick"], "tick"),
                 ParseInt32(values["active-layer"], "active-layer"),
@@ -163,14 +170,27 @@ namespace StealEveryGem.Testing.SpikeQA
                 ParseInt32(values["geodes-cracked"], "geodes-cracked"),
                 ParseInt32(values["golden-fistful-count"], "golden-fistful-count"),
                 ParseRng(values["rng-state"]),
-                ParseLongArray(values["layer-remaining"], "layer-remaining"),
-                ParseLongArray(values["bag-gems"], "bag-gems"),
-                ParseLongArray(values["fenced-gems"], "fenced-gems"));
+                layerRemaining,
+                bagGems,
+                fencedGems);
         }
 
         private static void AppendKeyValue(StringBuilder builder, string key, string value)
         {
             builder.Append(key).Append('=').Append(value).Append('\n');
+        }
+
+        private static void ValidateGemArrayWithinQuota(long[] values, IReadOnlyList<long> quotas, string key)
+        {
+            for (int i = 0; i < values.Length; i++)
+            {
+                if (values[i] > quotas[i])
+                {
+                    throw new FormatException(
+                        "Key '" + key + "' exceeds the configured gem quota at index "
+                        + i.ToString(CultureInfo.InvariantCulture) + ".");
+                }
+            }
         }
 
         private static string JoinLongs(IReadOnlyList<long> values)

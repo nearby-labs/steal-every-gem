@@ -105,6 +105,8 @@ namespace StealEveryGem.Tests.SpikeQA
             Assert.Throws<FormatException>(() => BotInputRecordingCodec.Parse(malformedCount));
             Assert.Throws<ArgumentOutOfRangeException>(() =>
                 new BotInputSample(0, 1001, 0, 0, 0, BotInputButtons.None, BotInputSample.NoToolChange));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new BotInputSample(0, 0, 0, 0, 0, (BotInputButtons)128, BotInputSample.NoToolChange));
         }
 
         private static BotInputRecording CreateRecording()

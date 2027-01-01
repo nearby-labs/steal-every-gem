@@ -47,12 +47,13 @@ namespace StealEveryGem.Testing.SpikeQA
     {
         public BenchmarkBudget(double maxMeanMilliseconds = double.PositiveInfinity, double minOperationsPerSecond = 0.0, long maxAllocatedBytes = long.MaxValue)
         {
-            if (maxMeanMilliseconds <= 0.0 && !double.IsPositiveInfinity(maxMeanMilliseconds))
+            if (double.IsNaN(maxMeanMilliseconds)
+                || (maxMeanMilliseconds <= 0.0 && !double.IsPositiveInfinity(maxMeanMilliseconds)))
             {
                 throw new ArgumentOutOfRangeException(nameof(maxMeanMilliseconds));
             }
 
-            if (minOperationsPerSecond < 0.0)
+            if (double.IsNaN(minOperationsPerSecond) || minOperationsPerSecond < 0.0)
             {
                 throw new ArgumentOutOfRangeException(nameof(minOperationsPerSecond));
             }

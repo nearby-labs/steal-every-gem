@@ -54,6 +54,21 @@ namespace StealEveryGem.Tests.SpikeQA
         }
 
         [Test]
+        public void ReplayVerificationRestoresInitialStateWhenARunThrows()
+        {
+            ReferenceHeistConfig config = ReferenceHeistConfig.CreateBaseline(ticksPerSecond: 30, seed: 98U);
+            var simulation = new ReferenceHeistSimulation(config);
+            string initialState = simulation.SerializeState();
+
+            Assert.Throws<InvalidOperationException>(() => DeterministicFastForward.VerifyReplayDeterminism(
+                simulation,
+                () => new ThrowingAfterTickCommandSource(1),
+                new FastForwardSettings(5)));
+
+            Assert.That(simulation.SerializeState(), Is.EqualTo(initialState));
+        }
+
+        [Test]
         public void RestoreCheckpointAndContinueProducesSameFinalState()
         {
             ReferenceHeistConfig config = ReferenceHeistConfig.CreateBaseline(ticksPerSecond: 30, seed: 123U);
@@ -120,6 +135,26 @@ namespace StealEveryGem.Tests.SpikeQA
 
             Assert.Throws<InvalidOperationException>(() =>
                 DeterministicFastForward.Run(simulation, source, new FastForwardSettings(1)));
+        }
+
+        private sealed class ThrowingAfterTickCommandSource : ISimulationCommandSource
+        {
+            private readonly long _throwAtTick;
+
+            public ThrowingAfterTickCommandSource(long throwAtTick)
+            {
+                _throwAtTick = throwAtTick;
+            }
+
+            public IReadOnlyList<SimulationCommand> GetCommandsForTick(long tick)
+            {
+                if (tick >= _throwAtTick)
+                {
+                    throw new InvalidOperationException("Injected command-source failure.");
+                }
+
+                return new[] { new SimulationCommand(tick, ReferenceHeistVerbs.Collect, 1.0, "failure-test") };
+            }
         }
 
         private sealed class MisalignedCommandSource : ISimulationCommandSource

@@ -23,6 +23,14 @@ namespace StealEveryGem.Testing.SpikeQA
     {
         public const int NoToolChange = -1;
 
+        private const int ValidButtonsMask = (int)(BotInputButtons.Primary
+            | BotInputButtons.Secondary
+            | BotInputButtons.Interact
+            | BotInputButtons.Jump
+            | BotInputButtons.Sprint
+            | BotInputButtons.Teleport
+            | BotInputButtons.Menu);
+
         public BotInputSample(
             long tick,
             int moveForwardMilli,
@@ -39,6 +47,11 @@ namespace StealEveryGem.Testing.SpikeQA
 
             ValidateMilliAxis(moveForwardMilli, nameof(moveForwardMilli));
             ValidateMilliAxis(moveRightMilli, nameof(moveRightMilli));
+            if (((int)buttons & ~ValidButtonsMask) != 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(buttons), "Buttons contain undefined bits.");
+            }
+
             if (lookYawMilliDegrees < -180000 || lookYawMilliDegrees > 180000)
             {
                 throw new ArgumentOutOfRangeException(nameof(lookYawMilliDegrees), "Yaw must be within ±180 degrees in millidegrees.");

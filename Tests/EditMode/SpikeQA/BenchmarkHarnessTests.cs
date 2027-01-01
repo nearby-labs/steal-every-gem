@@ -57,6 +57,13 @@ namespace StealEveryGem.Tests.SpikeQA
         }
 
         [Test]
+        public void NonFiniteBudgetsAreRejectedRatherThanSilentlyDisabled()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new BenchmarkBudget(maxMeanMilliseconds: double.NaN));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new BenchmarkBudget(minOperationsPerSecond: double.NaN));
+        }
+
+        [Test]
         public void ReportWriterEmitsJsonAndCsvWithCaseData()
         {
             long checksumSource = 7L;
