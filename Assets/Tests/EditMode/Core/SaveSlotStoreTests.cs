@@ -21,6 +21,30 @@ namespace StealEveryGem.Tests.Core
         }
 
         [Test]
+        public void FileStore_ReadsLegacyMixedCaseFiles()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "steal-every-gem-save-tests-" + Path.GetRandomFileName());
+            try
+            {
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(Path.Combine(directory, "LegacyCase.json"), "legacy");
+                var store = new FileSaveSlotStore(directory);
+
+                Assert.IsTrue(store.Exists("legacycase"));
+                Assert.AreEqual("legacy", store.Read("LEGACYCASE"));
+                Assert.AreEqual(1, store.ListSlots().Count);
+                Assert.AreEqual("legacycase", store.ListSlots()[0]);
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, true);
+                }
+            }
+        }
+
+        [Test]
         public void FileStore_NormalizesSlotCaseAndOverwritesCleanly()
         {
             string directory = Path.Combine(Path.GetTempPath(), "steal-every-gem-save-tests-" + Path.GetRandomFileName());

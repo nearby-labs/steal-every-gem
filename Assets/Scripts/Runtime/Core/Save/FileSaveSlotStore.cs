@@ -34,7 +34,7 @@ namespace StealEveryGem.Core.Save
             slotId = SaveNaming.NormalizeSlotId(slotId);
             lock (_gate)
             {
-                return File.Exists(GetPath(slotId));
+                return File.Exists(GetPath(slotId)) || FindLegacyPath(slotId) != null;
             }
         }
 
@@ -64,6 +64,11 @@ namespace StealEveryGem.Core.Save
                 string path = GetPath(slotId);
                 if (!File.Exists(path))
                 {
+                    path = FindLegacyPath(slotId) ?? path;
+                }
+
+                if (!File.Exists(path))
+                {
                     throw new InvalidOperationException($"Save slot '{slotId}' does not exist.");
                 }
 
@@ -76,10 +81,18 @@ namespace StealEveryGem.Core.Save
             slotId = SaveNaming.NormalizeSlotId(slotId);
             lock (_gate)
             {
-                string path = GetPath(slotId);
-                if (File.Exists(path))
+                DeleteIfExists(GetPath(slotId));
+                if (Directory.Exists(_directory))
                 {
-                    File.Delete(path);
+                    string[] files = Directory.GetFiles(_directory, "*.json", SearchOption.TopDirectoryOnly);
+                    for (int i = 0; i < files.Length; i++)
+                    {
+                        string name = Path.GetFileNameWithoutExtension(files[i]);
+                        if (string.Equals(name, slotId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            DeleteIfExists(files[i]);
+                        }
+                    }
                 }
             }
         }
@@ -89,6 +102,7 @@ namespace StealEveryGem.Core.Save
             lock (_gate)
             {
                 var result = new List<string>();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
                 if (!Directory.Exists(_directory))
                 {
                     return result;
@@ -100,12 +114,51 @@ namespace StealEveryGem.Core.Save
                     string name = Path.GetFileNameWithoutExtension(files[i]);
                     if (SaveNaming.IsValidSlotId(name))
                     {
-                        result.Add(name);
+                        string canonicalName = SaveNaming.NormalizeSlotId(name);
+                        if (seen.Add(canonicalName))
+                        {
+                            result.Add(canonicalName);
+                        }
                     }
                 }
 
                 result.Sort(StringComparer.Ordinal);
                 return result;
+            }
+        }
+
+        private string? FindLegacyPath(string normalizedSlotId)
+        {
+            if (!Directory.Exists(_directory))
+            {
+                return null;
+            }
+
+            string? result = null;
+            string[] files = Directory.GetFiles(_directory, "*.json", SearchOption.TopDirectoryOnly);
+            for (int i = 0; i < files.Length; i++)
+            {
+                string name = Path.GetFileNameWithoutExtension(files[i]);
+                if (!string.Equals(name, normalizedSlotId, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, normalizedSlotId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (result == null || string.CompareOrdinal(files[i], result) < 0)
+                {
+                    result = files[i];
+                }
+            }
+
+            return result;
+        }
+
+        private static void DeleteIfExists(string path)
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
             }
         }
 
