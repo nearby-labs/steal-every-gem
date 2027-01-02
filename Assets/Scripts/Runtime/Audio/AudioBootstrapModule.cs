@@ -19,7 +19,7 @@ namespace StealEveryGem.Audio
                 return;
             }
 
-            var audio = new AudioRuntimeService();
+            var audio = new AudioRuntimeService(AudioRuntimeOptions.CreateForCurrentDevice());
             services.RegisterSingleton<AudioRuntimeService>(audio);
             services.RegisterSingleton<IAudioPresentationService>(audio);
             services.RegisterSingleton<ISaveSectionSource>(audio);

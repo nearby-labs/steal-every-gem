@@ -11,6 +11,8 @@ namespace StealEveryGem.Audio
     /// </summary>
     public sealed class AudioCueDefinition
     {
+        private readonly ProceduralSoundRecipe[] _recipes;
+
         public AudioCueDefinition(
             string cueId,
             AudioBusId bus,
@@ -71,6 +73,11 @@ namespace StealEveryGem.Audio
             SpatialSettings = spatialSettings;
             CaptionText = captionText ?? string.Empty;
             StableSeed = unchecked((int)(ComputeStableSeed(cueId) & 0x7fffffff));
+            _recipes = new ProceduralSoundRecipe[VariantCount];
+            for (int i = 0; i < _recipes.Length; i++)
+            {
+                _recipes[i] = CreateRecipeCore(i);
+            }
         }
 
         public string CueId { get; }
@@ -159,6 +166,11 @@ namespace StealEveryGem.Audio
                 throw new ArgumentOutOfRangeException(nameof(variant));
             }
 
+            return _recipes[variant];
+        }
+
+        private ProceduralSoundRecipe CreateRecipeCore(int variant)
+        {
             string key = CueId + "#v" + variant;
             int seed = unchecked(StableSeed + variant * 7919);
             return new ProceduralSoundRecipe(

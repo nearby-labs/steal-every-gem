@@ -29,6 +29,7 @@ namespace StealEveryGem.Audio
         private bool _disposed;
         private bool _reducedIntensity;
         private bool _paused;
+        private int _activeVoiceBudget;
 
         public AudioPlaybackEngine(Transform voiceParent, ProceduralAudioClipCache clipCache, AudioBusMatrix busMatrix, IRandomSource random, int voiceCount = DefaultVoiceCount)
         {
@@ -37,6 +38,7 @@ namespace StealEveryGem.Audio
             _busMatrix = busMatrix ?? throw new ArgumentNullException(nameof(busMatrix));
             _random = random ?? throw new ArgumentNullException(nameof(random));
             _voices = new PooledVoice[Math.Max(8, voiceCount)];
+            _activeVoiceBudget = _voices.Length;
             int cueCount = AudioCueLibrary.Count;
             _variantSelectors = new AudioVariantSelector[cueCount];
             _activeInstancesPerCue = new int[cueCount];
@@ -54,6 +56,8 @@ namespace StealEveryGem.Audio
         }
 
         public int PooledVoiceCount => _voices.Length;
+
+        public int ActiveVoiceBudget => _activeVoiceBudget;
 
         public int ActiveVoiceCount { get; private set; }
 
@@ -364,6 +368,11 @@ namespace StealEveryGem.Audio
             }
         }
 
+        public void SetActiveVoiceBudget(int voiceBudget)
+        {
+            _activeVoiceBudget = Mathf.Clamp(voiceBudget, 8, _voices.Length);
+        }
+
         private PooledVoice? AcquireVoice(int priority)
         {
             int firstFree = -1;
@@ -371,9 +380,10 @@ namespace StealEveryGem.Audio
             int stealIndex = -1;
             int worstPriority = -1;
             double oldestStart = double.MaxValue;
-            int unrestrictedCount = _voices.Length - ReservedPriorityVoiceCount;
+            int reservedCount = Math.Min(ReservedPriorityVoiceCount, Math.Max(2, _activeVoiceBudget / 4));
+            int unrestrictedCount = Math.Max(1, _activeVoiceBudget - reservedCount);
 
-            for (int i = 0; i < _voices.Length; i++)
+            for (int i = 0; i < _activeVoiceBudget; i++)
             {
                 PooledVoice voice = _voices[i];
                 if (!voice.Active)

@@ -15,11 +15,13 @@ namespace StealEveryGem.Audio
         private int _nextHandle = 1;
         private bool _disposed;
         private bool _paused;
+        private int _activeLoopBudget;
 
         public AudioLoopController(AudioPlaybackEngine engine, int loopCount = DefaultLoopCount)
         {
             _engine = engine ?? throw new ArgumentNullException(nameof(engine));
             _loops = new LoopSlot[Math.Max(4, loopCount)];
+            _activeLoopBudget = _loops.Length;
             for (int i = 0; i < _loops.Length; i++)
             {
                 var child = new GameObject("AudioLoop_" + i.ToString("00"));
@@ -36,6 +38,8 @@ namespace StealEveryGem.Audio
         }
 
         public int PooledLoopCount => _loops.Length;
+
+        public int ActiveLoopBudget => _activeLoopBudget;
 
         public int ActiveLoopCount { get; private set; }
 
@@ -229,13 +233,47 @@ namespace StealEveryGem.Audio
             return null;
         }
 
+        public void SetActiveLoopBudget(int loopBudget)
+        {
+            _activeLoopBudget = Mathf.Clamp(loopBudget, 4, _loops.Length);
+            int excess = ActiveLoopCount - _activeLoopBudget;
+            while (excess > 0)
+            {
+                LoopSlot? victim = null;
+                for (int i = 0; i < _loops.Length; i++)
+                {
+                    LoopSlot candidate = _loops[i];
+                    if (!candidate.Active || candidate.Stopping)
+                    {
+                        continue;
+                    }
+
+                    if (victim == null || candidate.Priority < victim.Priority || (candidate.Priority == victim.Priority && candidate.Handle < victim.Handle))
+                    {
+                        victim = candidate;
+                    }
+                }
+
+                if (victim == null)
+                {
+                    break;
+                }
+
+                victim.BeginStop(0.12f);
+                excess--;
+            }
+        }
+
         private LoopSlot? AcquireSlot(int newPriority)
         {
-            for (int i = 0; i < _loops.Length; i++)
+            if (ActiveLoopCount < _activeLoopBudget)
             {
-                if (!_loops[i].Active)
+                for (int i = 0; i < _loops.Length; i++)
                 {
-                    return _loops[i];
+                    if (!_loops[i].Active)
+                    {
+                        return _loops[i];
+                    }
                 }
             }
 
@@ -243,6 +281,11 @@ namespace StealEveryGem.Audio
             for (int i = 0; i < _loops.Length; i++)
             {
                 LoopSlot candidate = _loops[i];
+                if (!candidate.Active)
+                {
+                    continue;
+                }
+
                 if (victim == null || candidate.Priority < victim.Priority || (candidate.Priority == victim.Priority && candidate.Handle < victim.Handle))
                 {
                     victim = candidate;

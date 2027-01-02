@@ -30,6 +30,11 @@ namespace StealEveryGem.Audio
         public const string AudioSaveSectionKey = "presentation.audio";
         public const int AudioSaveSectionVersion = 1;
 
+        private static readonly string[] GemPickupCueIds = CreateGemCueIds(0);
+        private static readonly string[] GemCascadeCueIds = CreateGemCueIds(1);
+        private static readonly string[] GemStreamCueIds = CreateGemCueIds(2);
+
+        private readonly AudioRuntimeOptions _options;
         private readonly AudioSettingsSaveData _settingsData = new AudioSettingsSaveData();
         private readonly DynamicMixController _dynamicMix = new DynamicMixController();
         private readonly GemAudioAggregator _gemAggregator = new GemAudioAggregator();
@@ -65,8 +70,23 @@ namespace StealEveryGem.Audio
         private bool _firstSaleCompleted;
         private bool _hasExternalMusicContext;
         private bool _hasExternalAmbienceContext;
+        private bool _performanceDegraded;
         private int _activeMachineLoops;
         private float _externalReward01;
+
+        public AudioRuntimeService()
+            : this(AudioRuntimeOptions.CreateDefault())
+        {
+        }
+
+        public AudioRuntimeService(AudioRuntimeOptions options)
+        {
+            _options = options ?? AudioRuntimeOptions.CreateDefault();
+        }
+
+        public bool PerformanceDegraded => _performanceDegraded;
+
+        public AudioRuntimeOptions Options => _options;
 
         public string SaveSectionKey => AudioSaveSectionKey;
 
@@ -91,10 +111,11 @@ namespace StealEveryGem.Audio
                 UnityEngine.Object.DontDestroyOnLoad(_root);
             }
 
-            _playback = new AudioPlaybackEngine(_root.transform, _clipCache, _busMatrix, _presentationRandom);
-            _loops = new AudioLoopController(_playback);
+            _playback = new AudioPlaybackEngine(_root.transform, _clipCache, _busMatrix, _presentationRandom, _options.VoiceCount);
+            _loops = new AudioLoopController(_playback, _options.LoopCount);
             _music = new AdaptiveMusicPlayer(_playback, _root.transform);
-            _ambience = new AmbiencePlayer(_playback, _root.transform, DeterministicRandomUtility.DeriveSeed(presentationSeed, "ambience.oneshots"));
+            _ambience = new AmbiencePlayer(_playback, _root.transform, DeterministicRandomUtility.DeriveSeed(presentationSeed, "ambience.oneshots"), _options.EnableAmbientOneShots);
+            ApplyPerformanceBudgets();
             if (context.Services.TryResolve<IGemLedger>(out IGemLedger gemLedger))
             {
                 _gemLedger = gemLedger;
@@ -317,11 +338,36 @@ namespace StealEveryGem.Audio
             }
         }
 
+        public void SetPerformanceDegraded(bool degraded)
+        {
+            if (_performanceDegraded == degraded)
+            {
+                return;
+            }
+
+            _performanceDegraded = degraded;
+            ApplyPerformanceBudgets();
+            ApplyReducedIntensityState();
+        }
+
+        private void ApplyPerformanceBudgets()
+        {
+            _playback?.SetActiveVoiceBudget(_performanceDegraded ? _options.DegradedVoiceBudget : _options.VoiceCount);
+            _loops?.SetActiveLoopBudget(_performanceDegraded ? _options.DegradedLoopBudget : _options.LoopCount);
+            _ambience?.SetDetailOneShotsEnabled(!_performanceDegraded && _options.EnableAmbientOneShots);
+        }
+
         public void SetReducedAudioIntensity(bool enabled)
         {
             _settingsData.ReducedAudioIntensity = enabled;
-            _gemAggregator.SetReducedIntensity(enabled);
-            _playback?.SetReducedIntensity(enabled);
+            ApplyReducedIntensityState();
+        }
+
+        private void ApplyReducedIntensityState()
+        {
+            bool reduced = _settingsData.ReducedAudioIntensity || _performanceDegraded;
+            _gemAggregator.SetReducedIntensity(reduced);
+            _playback?.SetReducedIntensity(reduced);
         }
 
         public void SetCaptionsEnabled(bool enabled)
@@ -337,9 +383,8 @@ namespace StealEveryGem.Audio
         public void ApplySettings(in AudioSettingsSnapshot settings)
         {
             settings.ToSaveData().CopyTo(_settingsData);
-            _gemAggregator.SetReducedIntensity(settings.ReducedAudioIntensity);
             _playback?.ApplySettings(settings);
-            _playback?.SetReducedIntensity(settings.ReducedAudioIntensity);
+            ApplyReducedIntensityState();
             if (_monoFilter != null)
             {
                 _monoFilter.MonoEnabled = settings.MonoDownmix;
@@ -358,7 +403,10 @@ namespace StealEveryGem.Audio
                 _dynamicMix.MusicGain,
                 _dynamicMix.AmbienceGain,
                 _gemAggregator.SmoothedGemsPerSecond,
-                _gemAggregator.SmoothedGemsPerSecond > 40.0f ? GemAudioAggregationMode.Stream : _gemAggregator.SmoothedGemsPerSecond > 12.0f ? GemAudioAggregationMode.Cluster : _gemAggregator.SmoothedGemsPerSecond > 0.0f ? GemAudioAggregationMode.Individual : GemAudioAggregationMode.Silent);
+                _gemAggregator.SmoothedGemsPerSecond > 40.0f ? GemAudioAggregationMode.Stream : _gemAggregator.SmoothedGemsPerSecond > 12.0f ? GemAudioAggregationMode.Cluster : _gemAggregator.SmoothedGemsPerSecond > 0.0f ? GemAudioAggregationMode.Individual : GemAudioAggregationMode.Silent,
+                _playback?.ActiveVoiceBudget ?? 0,
+                _loops?.ActiveLoopBudget ?? 0,
+                _performanceDegraded);
         }
 
         public string CaptureSaveSection(ISaveJsonSerializer serializer)
@@ -530,7 +578,7 @@ namespace StealEveryGem.Audio
             switch (plan.Mode)
             {
                 case GemAudioAggregationMode.Individual:
-                    string pickupCue = AudioCueIds.GetGemPickupCue(gem);
+                    string pickupCue = GetGemCueId(GemPickupCueIds, gem);
                     for (int i = 0; i < plan.VoiceCount; i++)
                     {
                         TryPlayCue(pickupCue, position, spatial, plan.GainScale, 1.0f, 0, plan.SpacingSeconds * i);
@@ -538,7 +586,7 @@ namespace StealEveryGem.Audio
 
                     break;
                 case GemAudioAggregationMode.Cluster:
-                    string cascadeCue = AudioCueIds.GetGemCascadeCue(gem);
+                    string cascadeCue = GetGemCueId(GemCascadeCueIds, gem);
                     for (int i = 0; i < plan.VoiceCount; i++)
                     {
                         TryPlayCue(cascadeCue, position, spatial, plan.GainScale, 1.0f, 0, plan.SpacingSeconds * i);
@@ -558,7 +606,7 @@ namespace StealEveryGem.Audio
                 return;
             }
 
-            string cueId = AudioCueIds.GetGemStreamCue(gem);
+            string cueId = GetGemCueId(GemStreamCueIds, gem);
             float stopDuration = Math.Max(0.8f, durationSeconds + 0.35f);
             bool reusable = _gemStreamHandle.IsValid &&
                             _gemStreamCueId == cueId &&
@@ -566,7 +614,7 @@ namespace StealEveryGem.Audio
                             !_loops.IsLoopStopping(_gemStreamHandle);
             if (!reusable)
             {
-                AudioLoopHandle handle = _loops.StartLoop(new AudioLoopRequest(cueId, position, spatial, gainScale, 1.0f, 0.12f));
+                AudioLoopHandle handle = _loops.StartLoop(new AudioLoopRequest(cueId, position, spatial, 1.0f, 1.0f, 0.12f));
                 if (handle.IsValid)
                 {
                     if (_gemStreamHandle.IsValid && _gemStreamHandle.Id != handle.Id)
@@ -581,10 +629,37 @@ namespace StealEveryGem.Audio
             else
             {
                 _loops.SetLoopPosition(_gemStreamHandle, position);
+            }
+
+            if (_gemStreamHandle.IsValid && _loops.IsLoopActive(_gemStreamHandle))
+            {
                 _loops.SetLoopParameters(_gemStreamHandle, gainScale, 1.0f);
             }
 
             _gemStreamStopAt = _elapsedUnscaled + stopDuration;
+        }
+
+        private static string[] CreateGemCueIds(int kind)
+        {
+            var result = new string[16];
+            for (int i = 1; i < result.Length; i++)
+            {
+                var gem = (GemId)i;
+                result[i] = kind switch
+                {
+                    0 => AudioCueIds.GetGemPickupCue(gem),
+                    1 => AudioCueIds.GetGemCascadeCue(gem),
+                    _ => AudioCueIds.GetGemStreamCue(gem),
+                };
+            }
+
+            return result;
+        }
+
+        private static string GetGemCueId(string[] cueIds, GemId gem)
+        {
+            int index = (int)gem;
+            return index > 0 && index < cueIds.Length ? cueIds[index] : cueIds[(int)GemId.Sapphire];
         }
 
         private void OnChamberEmptied(ChamberEmptiedEvent evt)
@@ -864,7 +939,13 @@ namespace StealEveryGem.Audio
                 }
             }
 
-            return GemId.Sapphire;
+            switch (chamber)
+            {
+                case ChamberId.Strongroom: return GemId.Topaz;
+                case ChamberId.Hoard: return GemId.Peridot;
+                case ChamberId.Vault:
+                default: return GemId.Sapphire;
+            }
         }
 
         private void EmitCaption(AudioCueDefinition definition, Vector3 position, bool spatial)
@@ -885,23 +966,32 @@ namespace StealEveryGem.Audio
                 return;
             }
 
+            if (_options.PrewarmVariantLimit <= 0)
+            {
+                return;
+            }
+
             IReadOnlyList<AudioCueDefinition> definitions = AudioCueLibrary.All;
             var recipes = new List<ProceduralSoundRecipe>(192);
             for (int i = 0; i < definitions.Count; i++)
             {
                 AudioCueDefinition definition = definitions[i];
-                if (definition.IsLoop || definition.DurationSeconds > 2.4f)
+                if (definition.IsLoop || definition.DurationSeconds > 2.4f || definition.Priority < _options.MinimumPrewarmPriority)
                 {
                     continue;
                 }
 
-                for (int variant = 0; variant < definition.VariantCount; variant++)
+                int variantLimit = Math.Min(definition.VariantCount, _options.PrewarmVariantLimit);
+                for (int variant = 0; variant < variantLimit; variant++)
                 {
                     recipes.Add(definition.CreateRecipe(variant));
                 }
             }
 
-            _clipCache.PrewarmRecipes(recipes);
+            if (recipes.Count > 0)
+            {
+                _clipCache.PrewarmRecipes(recipes);
+            }
         }
 
         private void EnsureListenerIntegration()

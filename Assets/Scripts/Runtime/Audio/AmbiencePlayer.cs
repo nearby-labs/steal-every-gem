@@ -25,12 +25,14 @@ namespace StealEveryGem.Audio
         private bool _hasContext;
         private bool _started;
         private bool _disposed;
+        private bool _detailOneShotsEnabled;
         private double _elapsed;
 
-        public AmbiencePlayer(AudioPlaybackEngine engine, Transform parent, ulong oneShotSeed)
+        public AmbiencePlayer(AudioPlaybackEngine engine, Transform parent, ulong oneShotSeed, bool detailOneShotsEnabled = true)
         {
             _engine = engine ?? throw new ArgumentNullException(nameof(engine));
             _oneShotScheduler = new AmbientOneShotScheduler(oneShotSeed);
+            _detailOneShotsEnabled = detailOneShotsEnabled;
             var root = new GameObject("AmbienceBeds");
             root.transform.SetParent(parent, false);
             for (int i = 0; i < _voices.Length; i++)
@@ -52,6 +54,13 @@ namespace StealEveryGem.Audio
         }
 
         public AmbienceDirector Director => _director;
+
+        public bool DetailOneShotsEnabled => _detailOneShotsEnabled;
+
+        public void SetDetailOneShotsEnabled(bool enabled)
+        {
+            _detailOneShotsEnabled = enabled;
+        }
 
         public void SetContext(in AmbienceContext context)
         {
@@ -87,7 +96,7 @@ namespace StealEveryGem.Audio
                 }
             }
 
-            if (!_context.IsPaused && _oneShotScheduler.TryConsumeDue(_elapsed, 0.35f + AudioMath.Clamp01(_context.DescendDepth01) * 0.4f, out string cueId))
+            if (!_context.IsPaused && _detailOneShotsEnabled && _oneShotScheduler.TryConsumeDue(_elapsed, 0.35f + AudioMath.Clamp01(_context.DescendDepth01) * 0.4f, out string cueId))
             {
                 _engine.Play(cueId, Vector3.zero, false, 1.0f, 1.0f, 0, 0.0f);
             }

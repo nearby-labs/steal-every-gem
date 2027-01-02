@@ -1,402 +1,656 @@
 #nullable enable
 
+using System;
+using StealEveryGem.Audio;
+using StealEveryGem.Core.Bootstrap;
+using StealEveryGem.Core.Contracts;
+using StealEveryGem.Core.Events;
+using StealEveryGem.Core.Save;
+using StealEveryGem.Core.Services;
+using StealEveryGem.PlayableCore;
 using UnityEngine;
+using DataChamberId = StealEveryGem.Data.ChamberId;
+using DataGemId = StealEveryGem.Data.GemId;
+using DataToolId = StealEveryGem.Data.ToolId;
+using PlayableChamberId = StealEveryGem.PlayableCore.ChamberId;
+using PlayableToolId = StealEveryGem.PlayableCore.ToolId;
 
 namespace StealEveryGem.VerticalSlice
 {
     /// <summary>
-    /// Original procedural presentation audio for the playable slice. All beds, gem grains,
-    /// machine gestures, and interface cues are synthesized at runtime; no copied audio assets are used.
+    /// Composition adapter between the self-contained playable slice and the presentation-only audio lane.
+    /// It owns an isolated minimal runtime when the central bootstrapper is absent, forwards semantic slice
+    /// events through the normal event bus, and keeps continuous tool/gem audio spatialized and bounded.
     /// </summary>
-    [RequireComponent(typeof(AudioSource))]
+    [DefaultExecutionOrder(1100)]
     public sealed class VerticalSliceAudio : MonoBehaviour
     {
-        private const int SampleRate = 44100;
+        private const ulong IsolatedRuntimeSeed = 902082309148230917UL;
+        private const float QualityEvaluationIntervalSeconds = 2.0f;
 
-        private AudioSource[] _voices = null!;
-        private AudioSource _atmosphereSource = null!;
-        private AudioClip[] _digClips = null!;
-        private AudioClip[] _fenceClips = null!;
-        private AudioClip _purchaseClip = null!;
-        private AudioClip _deniedClip = null!;
-        private AudioClip _bagFullClip = null!;
-        private AudioClip _descendClip = null!;
-        private int _voiceIndex;
-        private int _digClipIndex;
+        private static readonly string[] ToolUseCueIds = CreateToolCueIds(false);
+        private static readonly string[] ToolLoopCueIds = CreateToolCueIds(true);
+
+        private GameRuntime? _ownedRuntime;
+        private IEventBus? _events;
+        private IAudioPresentationService? _audio;
+        private AudioLoopHandle _digLoopHandle;
+        private PlayableToolId _digLoopTool = PlayableToolId.BareHands;
+        private AdaptiveMusicContext _musicContext = AdaptiveMusicContext.CreateDefault();
+        private AmbienceContext _ambienceContext = AmbienceContext.CreateDefault();
+        private Transform? _listenerTransform;
+        private readonly bool[] _hatchEventPublished = new bool[3];
+        private bool _hasSliceContext;
+        private bool _softwareRenderer;
+        private bool _performanceDegraded;
+        private bool _audioFaulted;
+        private float _collectionRate01;
+        private float _reward01;
+        private float _frameTimeEwmaSeconds = 1.0f / 60.0f;
+        private float _nextQualityEvaluationAt = 3.0f;
+
+        public bool IsAvailable => _audio != null && !_audioFaulted;
+
+        private static string[] CreateToolCueIds(bool loops)
+        {
+            var result = new string[EconomyCatalog.ToolCount];
+            for (int i = 0; i < result.Length; i++)
+            {
+                DataToolId tool = VerticalSliceAudioLogic.MapTool((PlayableToolId)i);
+                result[i] = loops ? AudioCueIds.GetToolLoopCue(tool) : AudioCueIds.GetToolUseCue(tool);
+            }
+
+            return result;
+        }
 
         private void Awake()
         {
-            CreateVoices();
-            _digClips = new[]
+            _softwareRenderer = AudioRuntimeOptions.IsSoftwareRenderer();
+            _performanceDegraded = _softwareRenderer;
+            try
             {
-                CreateGemClusterClip("GemCluster_CloseA", 0x1711u, 1.00f),
-                CreateGemClusterClip("GemCluster_CloseB", 0x9281u, 1.08f),
-                CreateGemClusterClip("GemCluster_CloseC", 0x44a7u, 0.94f),
-                CreateGemClusterClip("GemCluster_CloseD", 0xbeefu, 1.14f),
-            };
-            _fenceClips = new[]
-            {
-                CreateFenceCascadeClip("FencePour_Small", 1.15f, 34, 0x3811u),
-                CreateFenceCascadeClip("FencePour_Medium", 1.65f, 72, 0x7341u),
-                CreateFenceCascadeClip("FencePour_Large", 2.25f, 126, 0xa911u),
-            };
-            _purchaseClip = CreatePurchaseClip();
-            _deniedClip = CreateToneClip("DeniedThunk", 0.19f, 155f, 92f, 0.34f);
-            _bagFullClip = CreateBagFullClip();
-            _descendClip = CreateDescendClip();
-            CreateAtmosphere();
-        }
+                if (!TryAttachToCentralRuntime())
+                {
+                    CreateIsolatedRuntime();
+                }
 
-        public void PlayDig(float pitch)
-        {
-            AudioClip clip = _digClips[_digClipIndex];
-            _digClipIndex = (_digClipIndex + 1) % _digClips.Length;
-            Play(clip, Mathf.Clamp(pitch, 0.75f, 1.5f), 0.34f);
-        }
-
-        public void PlayFence()
-        {
-            PlayFence(0UL);
-        }
-
-        public void PlayFence(ulong gemCount)
-        {
-            int clipIndex = gemCount >= 500UL ? 2 : gemCount >= 80UL ? 1 : 0;
-            Play(_fenceClips[clipIndex], 1f, 0.74f);
-        }
-
-        public void PlayPurchase()
-        {
-            Play(_purchaseClip, 1f, 0.58f);
-        }
-
-        public void PlayDenied()
-        {
-            Play(_deniedClip, 1f, 0.52f);
-        }
-
-        public void PlayBagFull()
-        {
-            Play(_bagFullClip, 1f, 0.62f);
-        }
-
-        public void PlayDescend()
-        {
-            Play(_descendClip, 1f, 0.66f);
-        }
-
-        private void CreateVoices()
-        {
-            _voices = new AudioSource[6];
-            _voices[0] = GetComponent<AudioSource>();
-            for (int i = 1; i < _voices.Length; i++)
-            {
-                var voiceObject = new GameObject("VerticalSliceAudioVoice" + i);
-                voiceObject.transform.SetParent(transform, false);
-                _voices[i] = voiceObject.AddComponent<AudioSource>();
+                if (_audio != null)
+                {
+                    _audio.SetPerformanceDegraded(_performanceDegraded);
+                    if (_listenerTransform != null)
+                    {
+                        _audio.SetListenerTransform(_listenerTransform);
+                    }
+                }
             }
-
-            for (int i = 0; i < _voices.Length; i++)
+            catch (Exception ex)
             {
-                _voices[i].playOnAwake = false;
-                _voices[i].spatialBlend = 0f;
-                _voices[i].volume = 1f;
+                HandleAudioFault("initialize", ex);
             }
         }
 
-        private void CreateAtmosphere()
+        private bool TryAttachToCentralRuntime()
         {
-            var atmosphereObject = new GameObject("VaultAtmosphereSource");
-            atmosphereObject.transform.SetParent(transform, false);
-            _atmosphereSource = atmosphereObject.AddComponent<AudioSource>();
-            _atmosphereSource.playOnAwake = false;
-            _atmosphereSource.spatialBlend = 0f;
-            _atmosphereSource.loop = true;
-            _atmosphereSource.volume = 0.46f;
-            _atmosphereSource.clip = CreateVaultAtmosphereClip();
-            _atmosphereSource.Play();
+            GameRuntime? central = GameBootstrapper.Current;
+            if (central == null)
+            {
+                return false;
+            }
+
+            if (!central.Services.TryResolve<IAudioPresentationService>(out IAudioPresentationService service))
+            {
+                return false;
+            }
+
+            _audio = service;
+            _events = central.EventBus;
+            return true;
         }
 
-        private void Play(AudioClip clip, float pitch, float volume)
+        private void CreateIsolatedRuntime()
         {
-            if (_voices == null || _voices.Length == 0 || clip == null)
+            AudioRuntimeOptions audioOptions = AudioRuntimeOptions.CreateForCurrentDevice();
+            var audioService = new AudioRuntimeService(audioOptions);
+            var runtime = new GameRuntime(new GameRuntimeOptions
+            {
+                RandomSeed = IsolatedRuntimeSeed,
+                RegisterDefaultSaveServices = false,
+                UseFileSaveStore = false
+            });
+            runtime.RegisterModule(new ConfiguredAudioModule(audioService));
+            try
+            {
+                runtime.Initialize();
+                runtime.Start();
+            }
+            catch
+            {
+                try
+                {
+                    runtime.Dispose();
+                }
+                catch
+                {
+                    // Preserve the initialization fault; disposal is best-effort presentation cleanup.
+                }
+
+                throw;
+            }
+
+            _ownedRuntime = runtime;
+            _events = runtime.EventBus;
+            _audio = audioService;
+        }
+
+        private void Update()
+        {
+            IAudioPresentationService? audio = _audio;
+            if (audio == null || _audioFaulted)
             {
                 return;
             }
 
-            AudioSource voice = _voices[_voiceIndex];
-            _voiceIndex = (_voiceIndex + 1) % _voices.Length;
-            voice.pitch = pitch;
-            voice.PlayOneShot(clip, volume);
-        }
+            float deltaTime = Time.unscaledDeltaTime;
+            UpdatePerformanceBudget(deltaTime);
+            _collectionRate01 = AudioMath.MoveTowards(_collectionRate01, 0.0f, deltaTime * 0.55f);
+            _reward01 = AudioMath.MoveTowards(_reward01, 0.0f, deltaTime * 0.45f);
 
-        private static AudioClip CreateGemClusterClip(string name, uint seed, float tierPitch)
-        {
-            const float durationSeconds = 0.21f;
-            int sampleCount = Mathf.CeilToInt(durationSeconds * SampleRate);
-            var samples = new float[sampleCount];
-            uint state = seed;
-            int grainCount = 3 + (int)(Next01(ref state) * 3f);
-            for (int grain = 0; grain < grainCount; grain++)
+            try
             {
-                float startSeconds = Next01(ref state) * 0.055f + grain * 0.012f;
-                float duration = 0.028f + Next01(ref state) * 0.042f;
-                float bodyHz = (430f + Next01(ref state) * 180f) * tierPitch;
-                float crystalHz = (1560f + Next01(ref state) * 520f) * tierPitch;
-                float amplitude = 0.24f + Next01(ref state) * 0.18f;
-                AddGemGrain(samples, startSeconds, duration, bodyHz, crystalHz, amplitude, ref state);
+                _musicContext.CollectionRate01 = _collectionRate01;
+                _musicContext.RecentReward01 = _reward01;
+                audio.SetMusicContext(_musicContext);
+                audio.SetAmbienceContext(_ambienceContext);
+                if (_ownedRuntime != null)
+                {
+                    _ownedRuntime.Tick(deltaTime);
+                }
             }
-
-            Normalize(samples, 0.76f);
-            return CreateClip(name, samples);
-        }
-
-        private static AudioClip CreateFenceCascadeClip(string name, float durationSeconds, int grainCount, uint seed)
-        {
-            int sampleCount = Mathf.CeilToInt(durationSeconds * SampleRate);
-            var samples = new float[sampleCount];
-            uint state = seed;
-
-            for (int i = 0; i < sampleCount; i++)
+            catch (Exception ex)
             {
-                float time = i / (float)SampleRate;
-                float pourEnvelope = Mathf.Clamp01(time / 0.08f) * Mathf.Clamp01((durationSeconds * 0.72f - time) / 0.22f);
-                float funnel = Mathf.Sin(Mathf.PI * 2f * 320f * time) * 0.018f
-                    + Mathf.Sin(Mathf.PI * 2f * 520f * time + 0.8f) * 0.012f
-                    + Mathf.Sin(Mathf.PI * 2f * 790f * time + 1.7f) * 0.007f;
-                float mechanical = Mathf.Sin(Mathf.PI * 2f * 112f * time) * 0.016f;
-                samples[i] += (funnel + mechanical) * pourEnvelope;
-            }
-
-            for (int grain = 0; grain < grainCount; grain++)
-            {
-                float progress = Next01(ref state);
-                progress *= progress;
-                float startSeconds = 0.04f + progress * durationSeconds * 0.62f;
-                float duration = 0.018f + Next01(ref state) * 0.038f;
-                float bodyHz = 460f + Next01(ref state) * 260f;
-                float crystalHz = 1500f + Next01(ref state) * 780f;
-                float amplitude = 0.12f + Next01(ref state) * 0.20f;
-                AddGemGrain(samples, startSeconds, duration, bodyHz, crystalHz, amplitude, ref state);
-            }
-
-            float ratchetStart = durationSeconds * 0.55f;
-            float ratchetEnd = durationSeconds * 0.78f;
-            for (float clickTime = ratchetStart; clickTime < ratchetEnd; clickTime += 0.052f + Next01(ref state) * 0.018f)
-            {
-                AddNoiseTransient(samples, clickTime, 0.008f, 2100f + Next01(ref state) * 500f, 0.16f, ref state);
-            }
-
-            AddBell(samples, durationSeconds * 0.78f, 740f, 0.46f, 0.42f);
-            AddBell(samples, durationSeconds * 0.78f + 0.025f, 1485f, 0.34f, 0.20f);
-            Normalize(samples, 0.78f);
-            return CreateClip(name, samples);
-        }
-
-        private static AudioClip CreatePurchaseClip()
-        {
-            const float durationSeconds = 0.48f;
-            int sampleCount = Mathf.CeilToInt(durationSeconds * SampleRate);
-            var samples = new float[sampleCount];
-            uint state = 0x511edu;
-            for (float clickTime = 0.025f; clickTime < 0.22f; clickTime += 0.046f)
-            {
-                AddNoiseTransient(samples, clickTime, 0.009f, 1500f, 0.16f, ref state);
-            }
-
-            AddBell(samples, 0.16f, 520f, 0.24f, 0.32f);
-            AddBell(samples, 0.2f, 1040f, 0.22f, 0.28f);
-            Normalize(samples, 0.72f);
-            return CreateClip("PurchaseRegister", samples);
-        }
-
-        private static AudioClip CreateBagFullClip()
-        {
-            const float durationSeconds = 0.42f;
-            int sampleCount = Mathf.CeilToInt(durationSeconds * SampleRate);
-            var samples = new float[sampleCount];
-            AddBell(samples, 0.02f, 220f, 0.22f, 0.34f);
-            AddBell(samples, 0.18f, 164f, 0.22f, 0.32f);
-            Normalize(samples, 0.70f);
-            return CreateClip("BagFullPressure", samples);
-        }
-
-        private static AudioClip CreateDescendClip()
-        {
-            const float durationSeconds = 1.35f;
-            int sampleCount = Mathf.CeilToInt(durationSeconds * SampleRate);
-            var samples = new float[sampleCount];
-            uint state = 0xd35eedu;
-            for (int i = 0; i < sampleCount; i++)
-            {
-                float time = i / (float)SampleRate;
-                float progress = time / durationSeconds;
-                float sweepHz = Mathf.Lerp(180f, 52f, progress);
-                float envelope = Mathf.Clamp01(time / 0.05f) * Mathf.Clamp01((durationSeconds - time) / 0.42f);
-                samples[i] += Mathf.Sin(Mathf.PI * 2f * sweepHz * time) * 0.18f * envelope;
-                samples[i] += Mathf.Sin(Mathf.PI * 2f * sweepHz * 0.5f * time + 0.4f) * 0.11f * envelope;
-            }
-
-            for (float impact = 0.12f; impact < 0.78f; impact += 0.18f)
-            {
-                AddNoiseTransient(samples, impact, 0.026f, 260f + Next01(ref state) * 90f, 0.22f, ref state);
-            }
-
-            AddBell(samples, 0.86f, 392f, 0.36f, 0.32f);
-            AddBell(samples, 0.91f, 784f, 0.30f, 0.18f);
-            Normalize(samples, 0.72f);
-            return CreateClip("HatchDescend", samples);
-        }
-
-        private static AudioClip CreateVaultAtmosphereClip()
-        {
-            const float durationSeconds = 16f;
-            int sampleCount = Mathf.CeilToInt(durationSeconds * SampleRate);
-            var samples = new float[sampleCount];
-            for (int i = 0; i < sampleCount; i++)
-            {
-                float time = i / (float)SampleRate;
-                float slowBreath = 0.78f + 0.22f * Mathf.Sin(Mathf.PI * 2f * 0.0625f * time);
-                float harmonicBreath = 0.84f + 0.16f * Mathf.Sin(Mathf.PI * 2f * 0.125f * time + 1.2f);
-                samples[i] =
-                    Mathf.Sin(Mathf.PI * 2f * 55f * time) * 0.055f * slowBreath
-                    + Mathf.Sin(Mathf.PI * 2f * 82.5f * time + 0.7f) * 0.025f * harmonicBreath
-                    + Mathf.Sin(Mathf.PI * 2f * 110f * time + 1.8f) * 0.012f;
-            }
-
-            float[] melody =
-            {
-                587.33f, 880.00f, 698.46f, 1046.50f,
-                880.00f, 783.99f, 698.46f, 587.33f,
-                659.25f, 880.00f, 1046.50f, 1318.51f,
-                1174.66f, 880.00f,
-            };
-            for (int note = 0; note < melody.Length; note++)
-            {
-                float start = 0.55f + note * 0.92f;
-                float emphasis = note % 4 == 0 ? 0.23f : 0.16f;
-                AddMusicBoxNote(samples, start, melody[note], 1.15f, emphasis);
-            }
-
-            Normalize(samples, 0.42f);
-            return CreateClip("VaultAtmosphere_MusicBoxDrone", samples);
-        }
-
-        private static void AddGemGrain(float[] samples, float startSeconds, float durationSeconds, float bodyHz, float crystalHz, float amplitude, ref uint state)
-        {
-            int start = Mathf.Clamp(Mathf.RoundToInt(startSeconds * SampleRate), 0, samples.Length - 1);
-            int length = Mathf.Min(Mathf.CeilToInt(durationSeconds * SampleRate), samples.Length - start);
-            float phaseA = Next01(ref state) * Mathf.PI * 2f;
-            float phaseB = Next01(ref state) * Mathf.PI * 2f;
-            float phaseC = Next01(ref state) * Mathf.PI * 2f;
-            for (int i = 0; i < length; i++)
-            {
-                float time = i / (float)SampleRate;
-                float progress = i / (float)length;
-                float envelope = Mathf.Pow(Mathf.Sin(Mathf.PI * progress), 1.45f);
-                float bodyDecay = Mathf.Exp(-time / 0.095f);
-                float crystalDecay = Mathf.Exp(-time / 0.038f);
-                float body = Mathf.Sin(Mathf.PI * 2f * bodyHz * time + phaseA) * bodyDecay * 0.42f;
-                float crystal =
-                    Mathf.Sin(Mathf.PI * 2f * crystalHz * time + phaseB) * crystalDecay * 0.52f
-                    + Mathf.Sin(Mathf.PI * 2f * crystalHz * 2.19f * time + phaseC) * crystalDecay * 0.18f;
-                float transient = time < 0.0035f ? (Next01(ref state) * 2f - 1f) * (1f - time / 0.0035f) * 0.28f : 0f;
-                samples[start + i] += (body + crystal + transient) * envelope * amplitude;
+                HandleAudioFault("tick", ex);
             }
         }
 
-        private static void AddNoiseTransient(float[] samples, float startSeconds, float durationSeconds, float centerHz, float amplitude, ref uint state)
+        private void UpdatePerformanceBudget(float deltaTime)
         {
-            int start = Mathf.Clamp(Mathf.RoundToInt(startSeconds * SampleRate), 0, samples.Length - 1);
-            int length = Mathf.Min(Mathf.CeilToInt(durationSeconds * SampleRate), samples.Length - start);
-            float phase = Next01(ref state) * Mathf.PI * 2f;
-            for (int i = 0; i < length; i++)
+            _frameTimeEwmaSeconds = Mathf.Lerp(_frameTimeEwmaSeconds, Mathf.Min(deltaTime, 0.12f), 0.06f);
+            if (Time.unscaledTime < _nextQualityEvaluationAt)
             {
-                float time = i / (float)SampleRate;
-                float progress = i / (float)length;
-                float envelope = Mathf.Sin(Mathf.PI * progress);
-                float noise = Next01(ref state) * 2f - 1f;
-                float ring = Mathf.Sin(Mathf.PI * 2f * centerHz * time + phase);
-                samples[start + i] += (noise * 0.35f + ring * 0.65f) * envelope * amplitude;
+                return;
+            }
+
+            bool degraded = VerticalSliceAudioLogic.EvaluatePerformanceDegraded(_performanceDegraded, _frameTimeEwmaSeconds);
+            if (degraded != _performanceDegraded)
+            {
+                _performanceDegraded = degraded;
+                try
+                {
+                    _audio?.SetPerformanceDegraded(degraded);
+                }
+                catch (Exception ex)
+                {
+                    HandleAudioFault("quality update", ex);
+                }
+            }
+
+            _nextQualityEvaluationAt = Time.unscaledTime + QualityEvaluationIntervalSeconds;
+        }
+
+        public void SetListenerTransform(Transform listener)
+        {
+            if (listener == null)
+            {
+                return;
+            }
+
+            _listenerTransform = listener;
+            try
+            {
+                _audio?.SetListenerTransform(listener);
+            }
+            catch (Exception ex)
+            {
+                HandleAudioFault("listener attachment", ex);
             }
         }
 
-        private static void AddBell(float[] samples, float startSeconds, float frequency, float durationSeconds, float amplitude)
+        public void UpdateSliceContext(
+            PlayableChamberId chamber,
+            PlayableToolId equippedTool,
+            ulong remainingGems,
+            ulong totalGems,
+            bool menuOpen,
+            bool hatchOpen,
+            bool heistComplete = false)
         {
-            int start = Mathf.Clamp(Mathf.RoundToInt(startSeconds * SampleRate), 0, samples.Length - 1);
-            int length = Mathf.Min(Mathf.CeilToInt(durationSeconds * SampleRate), samples.Length - start);
-            for (int i = 0; i < length; i++)
+            DataChamberId dataChamber = VerticalSliceAudioLogic.MapChamber(chamber);
+            _musicContext.Chamber = dataChamber;
+            _musicContext.ActiveToolTier = Mathf.Clamp((int)equippedTool, 0, EconomyCatalog.ToolCount - 1);
+            _musicContext.Automation01 = 0.0f;
+            _musicContext.RemainingGems01 = VerticalSliceAudioLogic.ComputeRemaining01(remainingGems, totalGems);
+            _musicContext.IsMenu = menuOpen;
+            _musicContext.IsPaused = false;
+            _musicContext.CompletionHush = heistComplete;
+
+            _ambienceContext.Chamber = dataChamber;
+            _ambienceContext.DescendDepth01 = Mathf.Clamp01((int)chamber / 2.0f);
+            _ambienceContext.IsMenu = menuOpen;
+            _ambienceContext.IsPaused = false;
+            _ambienceContext.HatchOpen = hatchOpen;
+
+            int chamberIndex = Mathf.Clamp((int)chamber, 0, _hatchEventPublished.Length - 1);
+            if (hatchOpen && !_hatchEventPublished[chamberIndex])
             {
-                float time = i / (float)SampleRate;
-                float decay = Mathf.Exp(-time / (durationSeconds * 0.32f));
-                float attack = Mathf.Clamp01(time / 0.006f);
-                float signal = Mathf.Sin(Mathf.PI * 2f * frequency * time)
-                    + Mathf.Sin(Mathf.PI * 2f * frequency * 2.01f * time) * 0.24f
-                    + Mathf.Sin(Mathf.PI * 2f * frequency * 0.5f * time) * 0.16f;
-                samples[start + i] += signal * decay * attack * amplitude;
+                _hatchEventPublished[chamberIndex] = true;
+                if (_hasSliceContext && chamber != PlayableChamberId.Hoard)
+                {
+                    DataChamberId nextChamber = VerticalSliceAudioLogic.MapChamber((PlayableChamberId)(chamberIndex + 1));
+                    Publish(new HatchOpenedEvent(dataChamber, nextChamber, 0L));
+                }
+            }
+
+            _hasSliceContext = true;
+        }
+
+        public void NotifyGemsCollected(
+            PlayableChamberId chamber,
+            PlayableToolId tool,
+            ulong gemCount,
+            Vector3 sourcePosition,
+            Vector3 destinationPosition,
+            float durationSeconds,
+            int deterministicSeed)
+        {
+            if (gemCount == 0UL || !IsAvailable)
+            {
+                return;
+            }
+
+            _collectionRate01 = Mathf.Max(_collectionRate01, VerticalSliceAudioLogic.ComputeCollectionRate01(gemCount, durationSeconds));
+            long count = gemCount > long.MaxValue ? long.MaxValue : (long)gemCount;
+            Publish(new GemCollectionStreamRequestedEvent(
+                VerticalSliceAudioLogic.MapChamber(chamber),
+                VerticalSliceAudioLogic.MapTool(tool),
+                sourcePosition,
+                destinationPosition,
+                count,
+                Mathf.Max(0.05f, durationSeconds),
+                deterministicSeed));
+        }
+
+        public void SetDigging(bool digging, Vector3 position, PlayableToolId tool, float toolPower01)
+        {
+            IAudioPresentationService? audio = _audio;
+            if (audio == null || _audioFaulted)
+            {
+                return;
+            }
+
+            try
+            {
+                if (!digging)
+                {
+                    StopDigLoop();
+                    return;
+                }
+
+                float volumeScale = 0.72f + Mathf.Clamp01(toolPower01) * 0.28f;
+                float pitchScale = 0.92f + Mathf.Clamp01(toolPower01) * 0.16f;
+                if (!_digLoopHandle.IsValid || _digLoopTool != tool)
+                {
+                    StopDigLoop();
+                    int toolIndex = Mathf.Clamp((int)tool, 0, ToolLoopCueIds.Length - 1);
+                    _digLoopHandle = audio.StartLoop(new AudioLoopRequest(
+                        ToolLoopCueIds[toolIndex],
+                        position,
+                        true,
+                        1.0f,
+                        pitchScale,
+                        0.08f));
+                    _digLoopTool = tool;
+                }
+
+                if (_digLoopHandle.IsValid)
+                {
+                    audio.SetLoopPosition(_digLoopHandle, position);
+                    audio.SetLoopParameters(_digLoopHandle, volumeScale, pitchScale);
+                }
+            }
+            catch (Exception ex)
+            {
+                HandleAudioFault("dig loop", ex);
             }
         }
 
-        private static void AddMusicBoxNote(float[] samples, float startSeconds, float frequency, float durationSeconds, float amplitude)
+        public void PlayDig(float pitch)
         {
-            int start = Mathf.Clamp(Mathf.RoundToInt(startSeconds * SampleRate), 0, samples.Length - 1);
-            int length = Mathf.Min(Mathf.CeilToInt(durationSeconds * SampleRate), samples.Length - start);
-            for (int i = 0; i < length; i++)
+            PlayDig(Vector3.zero, pitch, PlayableToolId.BareHands, false);
+        }
+
+        public void PlayDig(Vector3 position, float pitch, PlayableToolId tool, bool spatial = true, float volumeScale = 1.0f)
+        {
+            int toolIndex = Mathf.Clamp((int)tool, 0, ToolUseCueIds.Length - 1);
+            PublishCue(ToolUseCueIds[toolIndex], position, spatial, volumeScale, pitch, 2);
+        }
+
+        public void PlayFence()
+        {
+            PlayFence(0UL, 0L, Vector3.zero, false);
+        }
+
+        public void PlayFence(ulong gemCount)
+        {
+            PlayFence(gemCount, 0L, Vector3.zero, false);
+        }
+
+        public void PlayFence(ulong gemCount, long totalCents, Vector3 position, bool spatial)
+        {
+            long count = gemCount > long.MaxValue ? long.MaxValue : (long)gemCount;
+            var line = new StealEveryGem.Core.Contracts.SaleLine(new GemStack(DataGemId.Sapphire, count), 0L, Math.Max(0L, totalCents));
+            PlayFenceLines(new[] { line }, totalCents, position, spatial);
+        }
+
+        public void PlayFence(StealEveryGem.PlayableCore.SaleReceipt receipt, Vector3 position, bool spatial)
+        {
+            if (!IsAvailable)
             {
-                float time = i / (float)SampleRate;
-                float attack = Mathf.Clamp01(time / 0.004f);
-                float decay = Mathf.Exp(-time / 0.31f);
-                float signal = Mathf.Sin(Mathf.PI * 2f * frequency * time)
-                    + Mathf.Sin(Mathf.PI * 2f * frequency * 2.76f * time) * 0.22f
-                    + Mathf.Sin(Mathf.PI * 2f * frequency * 5.4f * time) * 0.055f;
-                samples[start + i] += signal * attack * decay * amplitude;
+                return;
+            }
+
+            var lines = new StealEveryGem.Core.Contracts.SaleLine[receipt.Lines.Count];
+            for (int i = 0; i < lines.Length; i++)
+            {
+                StealEveryGem.PlayableCore.SaleLine line = receipt.Lines[i];
+                DataGemId gem = VerticalSliceAudioLogic.MapGem(line.Type);
+                long count = line.Count > long.MaxValue ? long.MaxValue : (long)line.Count;
+                lines[i] = new StealEveryGem.Core.Contracts.SaleLine(
+                    new GemStack(gem, count),
+                    Math.Max(0L, line.UnitPriceCents),
+                    Math.Max(0L, line.SubtotalCents));
+            }
+
+            PlayFenceLines(lines, receipt.TotalCents, position, spatial);
+        }
+
+        private void PlayFenceLines(StealEveryGem.Core.Contracts.SaleLine[] lines, long totalCents, Vector3 position, bool spatial)
+        {
+            if (!IsAvailable)
+            {
+                return;
+            }
+
+            PublishCue(AudioCueIds.GetMachineOneShotCue(MachineKind.FloorFence), position, spatial, 0.88f, 1.0f, 5);
+            var quote = new SaleQuote(lines, Math.Max(0L, totalCents));
+            Publish(new GemsFencedEvent(new SaleResult(0, quote, true, string.Empty)));
+            if (quote.TotalGemCount > 0L)
+            {
+                var removedContents = new GemStack[lines.Length];
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    removedContents[i] = lines[i].Gems;
+                }
+
+                Publish(new BagEmptiedEvent(0, removedContents, BagChangeReason.FenceWithdrawal));
+            }
+
+            _reward01 = Mathf.Max(_reward01, VerticalSliceAudioLogic.ComputeSaleReward01(totalCents));
+        }
+
+        public void PlayChamberEmptied(PlayableChamberId chamber)
+        {
+            Publish(new ChamberEmptiedEvent(VerticalSliceAudioLogic.MapChamber(chamber), 0L));
+            if (chamber != PlayableChamberId.Hoard && IsAvailable)
+            {
+                DataChamberId nextChamber = VerticalSliceAudioLogic.MapChamber((PlayableChamberId)((int)chamber + 1));
+                try
+                {
+                    _audio?.PrepareMusicChamber(nextChamber);
+                }
+                catch (Exception ex)
+                {
+                    HandleAudioFault("music chamber preparation", ex);
+                }
+            }
+
+            _reward01 = Mathf.Max(_reward01, 0.82f);
+        }
+
+        public void PlayPurchase()
+        {
+            PlayPurchase("vertical_slice.purchase", 0L);
+        }
+
+        public void PlayPurchase(string offerId, long paidCents)
+        {
+            Publish(new PurchaseCompletedEvent(new PurchaseResult(offerId, true, Math.Max(0L, paidCents), string.Empty), 0));
+            _reward01 = Mathf.Max(_reward01, 0.34f);
+        }
+
+        public void PlayFacetCut(bool stoneComplete)
+        {
+            PlayFacetCut("vertical_slice.facet", 1, stoneComplete);
+        }
+
+        public void PlayFacetCut(string facetId, int totalCutsInStone, bool stoneComplete)
+        {
+            Publish(new FacetCutCompletedEvent(facetId, Math.Max(0, totalCutsInStone), stoneComplete));
+            _reward01 = Mathf.Max(_reward01, stoneComplete ? 0.5f : 0.24f);
+        }
+
+        public void PlayDenied()
+        {
+            PublishCue(AudioCueIds.PlayerDenied, Vector3.zero, false, 1.0f, 1.0f, 4);
+        }
+
+        public void PlayBagFull()
+        {
+            PlayBagFull(0L);
+        }
+
+        public void PlayBagFull(ulong capacity)
+        {
+            long boundedCapacity = capacity > long.MaxValue ? long.MaxValue : (long)capacity;
+            Publish(new BagFilledEvent(0, boundedCapacity));
+        }
+
+        public void PlayDescend()
+        {
+            PlayDescend(Vector3.zero, _musicContext.Chamber, false);
+        }
+
+        public void PlayDescend(Vector3 ropePosition, PlayableChamberId destinationChamber, bool spatial = true)
+        {
+            PlayDescend(ropePosition, VerticalSliceAudioLogic.MapChamber(destinationChamber), spatial);
+        }
+
+        private void PlayDescend(Vector3 ropePosition, DataChamberId destinationChamber, bool spatial)
+        {
+            PublishCue(AudioCueIds.GetMachineOneShotCue(MachineKind.CargoLift), ropePosition, spatial, 0.92f, 0.86f, 8);
+        }
+
+        public void StopDigging()
+        {
+            StopDigLoop();
+        }
+
+        public void ResetSliceState()
+        {
+            StopDigLoop();
+            Array.Clear(_hatchEventPublished, 0, _hatchEventPublished.Length);
+            _hasSliceContext = false;
+            _collectionRate01 = 0.0f;
+            _reward01 = 0.0f;
+            _musicContext = AdaptiveMusicContext.CreateDefault();
+            _ambienceContext = AmbienceContext.CreateDefault();
+        }
+
+        private void StopDigLoop()
+        {
+            if (!_digLoopHandle.IsValid)
+            {
+                return;
+            }
+
+            try
+            {
+                _audio?.StopLoop(_digLoopHandle, 0.12f);
+            }
+            catch (Exception ex)
+            {
+                HandleAudioFault("dig loop stop", ex);
+            }
+
+            _digLoopHandle = AudioLoopHandle.Invalid;
+        }
+
+        private void PublishCue(string cueId, Vector3 position, bool spatial, float volume, float pitch, int priority)
+        {
+            Publish(new AudioCueRequestedEvent(cueId, AudioCueBus.Effects, position, spatial, volume, pitch, priority));
+        }
+
+        private void Publish<TEvent>(TEvent eventData) where TEvent : notnull
+        {
+            if (!IsAvailable || _events == null)
+            {
+                return;
+            }
+
+            try
+            {
+                _events.Publish(eventData);
+            }
+            catch (Exception ex)
+            {
+                HandleAudioFault("event publication", ex);
             }
         }
 
-        private static AudioClip CreateToneClip(string name, float durationSeconds, float startFrequency, float endFrequency, float volume)
+        private void OnDisable()
         {
-            int sampleCount = Mathf.CeilToInt(durationSeconds * SampleRate);
-            var samples = new float[sampleCount];
-            float phase = 0f;
-            for (int i = 0; i < sampleCount; i++)
-            {
-                float t = i / (float)sampleCount;
-                float frequency = Mathf.Lerp(startFrequency, endFrequency, Mathf.SmoothStep(0f, 1f, t));
-                phase += frequency * Mathf.PI * 2f / SampleRate;
-                float envelope = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t));
-                float harmonic = Mathf.Sin(phase) + Mathf.Sin(phase * 2.01f) * 0.28f;
-                samples[i] = harmonic * envelope * volume * 0.72f;
-            }
-
-            return CreateClip(name, samples);
+            StopDigLoop();
         }
 
-        private static void Normalize(float[] samples, float peak)
+        private void OnDestroy()
         {
-            float maximum = 0.0001f;
-            for (int i = 0; i < samples.Length; i++)
+            StopDigLoop();
+            if (_ownedRuntime == null)
             {
-                maximum = Mathf.Max(maximum, Mathf.Abs(samples[i]));
+                return;
             }
 
-            float scale = peak / maximum;
-            for (int i = 0; i < samples.Length; i++)
+            try
             {
-                samples[i] *= scale;
+                _ownedRuntime.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"Vertical-slice audio shutdown failed: {ex.Message}");
+            }
+
+            _ownedRuntime = null;
+            _events = null;
+            _audio = null;
+        }
+
+        private void HandleAudioFault(string operation, Exception ex)
+        {
+            if (!_audioFaulted)
+            {
+                Debug.LogWarning($"Vertical-slice audio disabled after failing to {operation}: {ex.Message}");
+            }
+
+            _audioFaulted = true;
+        }
+
+        private sealed class ConfiguredAudioModule : IGameBootstrapModule
+        {
+            private readonly AudioRuntimeService _audioService;
+
+            public ConfiguredAudioModule(AudioRuntimeService audioService)
+            {
+                _audioService = audioService;
+            }
+
+            public int Order => BootstrapOrders.Presentation;
+
+            public void ConfigureServices(IServiceRegistrar services, GameRuntimeContext context)
+            {
+                services.RegisterSingleton<AudioRuntimeService>(_audioService);
+                services.RegisterSingleton<IAudioPresentationService>(_audioService);
+                services.RegisterSingleton<ISaveSectionSource>(_audioService);
             }
         }
+    }
 
-        private static AudioClip CreateClip(string name, float[] samples)
+    internal static class VerticalSliceAudioLogic
+    {
+        private const float DegradedEnterFrameSeconds = 0.045f;
+        private const float DegradedExitFrameSeconds = 0.022f;
+
+        public static DataChamberId MapChamber(PlayableChamberId chamber)
         {
-            var clip = AudioClip.Create(name, samples.Length, 1, SampleRate, false);
-            clip.SetData(samples, 0);
-            return clip;
+            int index = Mathf.Clamp((int)chamber, 0, 2) + 1;
+            return (DataChamberId)index;
         }
 
-        private static float Next01(ref uint state)
+        public static DataToolId MapTool(PlayableToolId tool)
         {
-            state = state * 1664525u + 1013904223u;
-            return ((state >> 8) & 0xFFFFFF) / 16777216f;
+            int index = Mathf.Clamp((int)tool, 0, EconomyCatalog.ToolCount - 1) + 1;
+            return (DataToolId)index;
+        }
+
+        public static DataGemId MapGem(GemTypeId gem)
+        {
+            int index = Mathf.Clamp((int)gem, 0, GemCatalog.GemTypeCount - 1) + 1;
+            return (DataGemId)index;
+        }
+
+        public static float ComputeRemaining01(ulong remainingGems, ulong totalGems)
+        {
+            if (totalGems == 0UL)
+            {
+                return 1.0f;
+            }
+
+            return Mathf.Clamp01(remainingGems / (float)totalGems);
+        }
+
+        public static float ComputeCollectionRate01(ulong gemCount, float durationSeconds)
+        {
+            if (gemCount == 0UL)
+            {
+                return 0.0f;
+            }
+
+            float duration = Mathf.Max(0.05f, durationSeconds);
+            double gemsPerSecond = gemCount / (double)duration;
+            return Mathf.Clamp01((float)(gemsPerSecond / 80.0));
+        }
+
+        public static float ComputeSaleReward01(long totalCents)
+        {
+            if (totalCents <= 0L)
+            {
+                return 0.32f;
+            }
+
+            return Mathf.Clamp01((float)(Math.Log10(1.0 + totalCents) / 6.0));
+        }
+
+        public static bool EvaluatePerformanceDegraded(bool currentlyDegraded, float frameTimeEwmaSeconds)
+        {
+            if (!currentlyDegraded && frameTimeEwmaSeconds >= DegradedEnterFrameSeconds)
+            {
+                return true;
+            }
+
+            if (currentlyDegraded && frameTimeEwmaSeconds <= DegradedExitFrameSeconds)
+            {
+                return false;
+            }
+
+            return currentlyDegraded;
         }
     }
 }

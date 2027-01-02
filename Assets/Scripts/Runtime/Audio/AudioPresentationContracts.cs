@@ -103,7 +103,10 @@ namespace StealEveryGem.Audio
             float musicGain,
             float ambienceGain,
             float estimatedGemsPerSecond,
-            GemAudioAggregationMode aggregationMode)
+            GemAudioAggregationMode aggregationMode,
+            int activeVoiceBudget = 0,
+            int activeLoopBudget = 0,
+            bool performanceDegraded = false)
         {
             ActiveVoices = activeVoices;
             ActiveLoops = activeLoops;
@@ -115,6 +118,9 @@ namespace StealEveryGem.Audio
             AmbienceGain = ambienceGain;
             EstimatedGemsPerSecond = estimatedGemsPerSecond;
             AggregationMode = aggregationMode;
+            ActiveVoiceBudget = activeVoiceBudget;
+            ActiveLoopBudget = activeLoopBudget;
+            PerformanceDegraded = performanceDegraded;
         }
 
         public int ActiveVoices { get; }
@@ -136,6 +142,12 @@ namespace StealEveryGem.Audio
         public float EstimatedGemsPerSecond { get; }
 
         public GemAudioAggregationMode AggregationMode { get; }
+
+        public int ActiveVoiceBudget { get; }
+
+        public int ActiveLoopBudget { get; }
+
+        public bool PerformanceDegraded { get; }
     }
 
     /// <summary>
@@ -170,6 +182,9 @@ namespace StealEveryGem.Audio
         void SetListenerTransform(Transform listener);
 
         void SetPaused(bool paused);
+
+        /// <summary>Temporarily halves the bounded voice/loop budgets and softens repetitive detail while frame cost is high.</summary>
+        void SetPerformanceDegraded(bool degraded);
 
         void SetVolume(AudioVolumeChannel channel, float linearVolume);
 

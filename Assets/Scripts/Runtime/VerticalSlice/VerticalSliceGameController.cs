@@ -105,6 +105,11 @@ namespace StealEveryGem.VerticalSlice
             CreateInteractionStations();
             CreatePlayer();
             CreateDigParticles();
+            if (_playerCamera != null)
+            {
+                _audio.SetListenerTransform(_playerCamera.transform);
+            }
+
             if (!TryLoadGame(false))
             {
                 ShowStatus("The vault is open. Fill your pockets.", 4f);
@@ -141,6 +146,7 @@ namespace StealEveryGem.VerticalSlice
                 HandleContextActions();
             }
 
+            UpdateAudioContext();
             UpdateDigAudio(Time.deltaTime);
             UpdateHatchVisual();
             UpdateAdaptiveSoftwareResolution(Time.unscaledDeltaTime);
@@ -626,7 +632,7 @@ namespace StealEveryGem.VerticalSlice
                     extractedTotal += burstExtracted;
                     if (burstExtracted > 0UL)
                     {
-                        _audio.PlayDig(0.82f + equippedTool.Power * 0.045f);
+                        _audio.PlayDig(_digTarget, 0.82f + equippedTool.Power * 0.045f, equippedTool.Id, true);
                     }
                 }
             }
@@ -657,6 +663,15 @@ namespace StealEveryGem.VerticalSlice
 
             if (extractedTotal > 0UL)
             {
+                int streamSeed = unchecked((int)(_simulation.ElapsedMicroseconds + (long)Math.Min(extractedTotal, 100_000UL) + ((long)_simulation.Economy.EquippedTool << 16)));
+                _audio.NotifyGemsCollected(
+                    _simulation.CurrentChamber,
+                    _simulation.Economy.EquippedTool,
+                    extractedTotal,
+                    _digTarget,
+                    _player.transform.position + Vector3.up * 0.7f,
+                    Mathf.Max(deltaTime, 1f / GameSimulation.FixedTicksPerSecond),
+                    streamSeed);
                 ApplyVisualExcavation(extractedTotal);
             }
 
@@ -664,7 +679,7 @@ namespace StealEveryGem.VerticalSlice
             if (full && !_wasBagFull)
             {
                 ShowStatus("Bag full — fence it at the green machine.", 3.5f);
-                _audio.PlayBagFull();
+                _audio.PlayBagFull(_simulation.Economy.BagCapacity);
             }
 
             _wasBagFull = full;
@@ -811,7 +826,7 @@ namespace StealEveryGem.VerticalSlice
                 PitchDegrees = -5f
             });
             ShowStatus($"Descended into {destination.DisplayName.ToUpperInvariant()} — {destination.TotalGems:N0} gems below. New FACETS board unlocked.", 5.5f);
-            _audio.PlayDescend();
+            _audio.PlayDescend(DescentRopePosition, _simulation.CurrentChamber, true);
             SaveGame(false);
         }
 
@@ -857,7 +872,9 @@ namespace StealEveryGem.VerticalSlice
                     if (_simulation.TryCutFacet(facet))
                     {
                         ShowStatus($"{facet.DisplayName} cut.", 2.2f);
-                        _audio.PlayPurchase();
+                        int cutsInStone = _simulation.Facets.CutsInStone(facet.Stone);
+                        bool stoneComplete = cutsInStone >= facet.Stone.Facets.Count;
+                        _audio.PlayFacetCut(facet.Id, cutsInStone, stoneComplete);
                         SaveGame(false);
                     }
                     else
@@ -886,22 +903,18 @@ namespace StealEveryGem.VerticalSlice
             }
 
             SaleReceipt receipt = _simulation.FenceBag();
-            ulong fencedGemCount = 0UL;
-            foreach (SaleLine line in receipt.Lines)
-            {
-                fencedGemCount += line.Count;
-            }
-
             ShowStatus($"Fenced {FormatMoney(receipt.TotalCents)}", 3.2f);
-            _audio.PlayFence(fencedGemCount);
+            _audio.PlayFence(receipt, FencePosition, true);
             SaveGame(false);
             if (_simulation.CurrentChamber == ChamberId.Hoard && _simulation.IsHatchOpen(ChamberId.Hoard))
             {
                 ShowStatus("EVERY GEM IS FENCED — the heist is complete.", 8f);
+                _audio.PlayChamberEmptied(ChamberId.Hoard);
             }
             else if (_simulation.CurrentChamber != ChamberId.Hoard && _simulation.IsHatchOpen(_simulation.CurrentChamber))
             {
                 ShowStatus($"{GemCatalog.GetChamber(_simulation.CurrentChamber).DisplayName.ToUpperInvariant()} IS CLEAN — hatch unlocked.", 6f);
+                _audio.PlayChamberEmptied(_simulation.CurrentChamber);
             }
         }
 
@@ -932,7 +945,7 @@ namespace StealEveryGem.VerticalSlice
 
             _player.ToolHotbar.GrantTool(HotbarIds[nextIndex], true);
             ShowStatus($"{definition.DisplayName} acquired.", 2.8f);
-            _audio.PlayPurchase();
+            _audio.PlayPurchase($"vertical_slice.tool.{tool}", definition.PriceCents);
             SaveGame(false);
         }
 
@@ -954,7 +967,7 @@ namespace StealEveryGem.VerticalSlice
             }
 
             ShowStatus($"{next.DisplayName} acquired — capacity {_simulation.Economy.BagCapacity:N0}.", 3f);
-            _audio.PlayPurchase();
+            _audio.PlayPurchase($"vertical_slice.bag.{nextIndex}", next.PriceCents);
             SaveGame(false);
         }
 
@@ -1044,6 +1057,7 @@ namespace StealEveryGem.VerticalSlice
                 RebuildVisualFieldForLoadedProgress(saveData.VisualCellRemaining);
                 _simulationAccumulatorSeconds = 0d;
                 _wasBagFull = _simulation.Economy.IsBagFull;
+                _audio.ResetSliceState();
                 ShowStatus("Saved heist loaded.", 2.8f);
                 return true;
             }
@@ -1064,6 +1078,7 @@ namespace StealEveryGem.VerticalSlice
             _simulation = new GameSimulation();
             _simulationAccumulatorSeconds = 0d;
             _wasBagFull = false;
+            _audio.ResetSliceState();
             SyncHotbarToEconomy();
             ConfigureGemFieldForChamber(ChamberId.Vault);
             _gemRenderer.RebuildFromSettings();
@@ -1193,19 +1208,37 @@ namespace StealEveryGem.VerticalSlice
             }
         }
 
+        private void UpdateAudioContext()
+        {
+            ChamberDefinition chamber = GemCatalog.GetChamber(_simulation.CurrentChamber);
+            bool hatchOpen = _simulation.IsHatchOpen(_simulation.CurrentChamber);
+            _audio.UpdateSliceContext(
+                _simulation.CurrentChamber,
+                _simulation.Economy.EquippedTool,
+                UnfencedGemsInCurrentChamber(),
+                chamber.TotalGems,
+                _facetsBoard.IsOpen,
+                hatchOpen,
+                IsHeistComplete());
+        }
+
         private void UpdateDigAudio(float deltaTime)
         {
+            ToolDefinition equippedTool = EconomyCatalog.GetTool(_simulation.Economy.EquippedTool);
+            int power = equippedTool.Power;
+            float power01 = Mathf.Clamp01(power / 10f);
             if (!_digging)
             {
                 _digSoundCountdown = 0.025f;
+                _audio.SetDigging(false, _digTarget, equippedTool.Id, power01);
                 return;
             }
 
+            _audio.SetDigging(true, _digTarget, equippedTool.Id, power01);
             _digSoundCountdown -= deltaTime;
             if (_digSoundCountdown <= 0f)
             {
-                int power = EconomyCatalog.GetTool(_simulation.Economy.EquippedTool).Power;
-                _audio.PlayDig(0.82f + power * 0.045f);
+                _audio.PlayDig(_digTarget, 0.82f + power * 0.045f, equippedTool.Id, true, 0.48f);
                 _digSoundCountdown = Mathf.Max(0.085f, 0.17f - power * 0.006f);
             }
         }
