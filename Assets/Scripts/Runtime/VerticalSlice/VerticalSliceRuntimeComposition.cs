@@ -156,7 +156,7 @@ namespace StealEveryGem.VerticalSlice
 
         public void NotifyClickExtraction(int toolPower, ulong extractedCount, Vector3 hitPosition)
         {
-            if (extractedCount == 0UL)
+            if (_disposed || extractedCount == 0UL)
             {
                 return;
             }
@@ -169,7 +169,7 @@ namespace StealEveryGem.VerticalSlice
 
         public void NotifyHoldExtractionVisual(ulong extractedCount, Vector3 hitPosition)
         {
-            if (extractedCount == 0UL)
+            if (_disposed || extractedCount == 0UL)
             {
                 return;
             }
@@ -180,12 +180,22 @@ namespace StealEveryGem.VerticalSlice
 
         public void NotifyHoldDigAudio(int toolPower)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             float pitch = 0.82f + toolPower * 0.045f;
             Events.Publish(AudioCueRequestedEvent.NonSpatial(VerticalSliceAudioCues.Dig, AudioCueBus.Effects, 0.34f, pitch));
         }
 
         public void NotifyBagFull(ulong capacity)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             long clampedCapacity = capacity > long.MaxValue ? long.MaxValue : (long)capacity;
             Events.Publish(new BagFilledEvent(0, clampedCapacity));
             Events.Publish(AudioCueRequestedEvent.NonSpatial(VerticalSliceAudioCues.BagFull, AudioCueBus.Effects, 0.62f, 1f));
@@ -196,6 +206,11 @@ namespace StealEveryGem.VerticalSlice
             if (receipt == null)
             {
                 throw new ArgumentNullException(nameof(receipt));
+            }
+
+            if (_disposed)
+            {
+                return;
             }
 
             var lines = new CoreSaleLine[receipt.Lines.Count];
@@ -228,15 +243,23 @@ namespace StealEveryGem.VerticalSlice
             if (hatchOpened)
             {
                 DataChamberId dataChamber = VerticalSliceIdMap.ToDataChamberId(chamber);
-                DataChamberId destination = chamber == PlayableChamberId.Vault
-                    ? DataChamberId.Strongroom
-                    : DataChamberId.Hoard;
+                DataChamberId destination = chamber switch
+                {
+                    PlayableChamberId.Vault => DataChamberId.Strongroom,
+                    PlayableChamberId.Strongroom => DataChamberId.Hoard,
+                    _ => DataChamberId.None,
+                };
                 Events.Publish(new HatchOpenedEvent(dataChamber, destination, Runtime.Clock.TickIndex));
             }
         }
 
         public void NotifyPurchase(string offerId, long priceCents)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             var result = new PurchaseResult(offerId, true, priceCents, string.Empty);
             Events.Publish(new PurchaseCompletedEvent(result, 0));
             Events.Publish(new WalletBalanceChangedEvent(
@@ -250,6 +273,11 @@ namespace StealEveryGem.VerticalSlice
 
         public void NotifyFacetCut(string facetId, ulong caratCost)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             long clampedCost = caratCost > long.MaxValue ? long.MaxValue : (long)caratCost;
             var result = new PurchaseResult("facet:" + facetId, true, clampedCost, string.Empty);
             Events.Publish(new PurchaseCompletedEvent(result, 0));
@@ -259,12 +287,22 @@ namespace StealEveryGem.VerticalSlice
 
         public void NotifyDescend(PlayableChamberId destination)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             Events.Publish(AudioCueRequestedEvent.NonSpatial(VerticalSliceAudioCues.Descend, AudioCueBus.Effects, 0.66f, 1f));
             Events.Publish(new CameraImpulseRequestedEvent(VerticalSliceCameraImpulses.Descend, 1f, 0.35f));
         }
 
         public void NotifyDenied()
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             Events.Publish(AudioCueRequestedEvent.NonSpatial(VerticalSliceAudioCues.Denied, AudioCueBus.Ui, 0.52f, 1f));
         }
 
@@ -281,6 +319,11 @@ namespace StealEveryGem.VerticalSlice
 
         private void PublishDigVfx(Vector3 hitPosition, ulong extractedCount)
         {
+            if (!float.IsFinite(hitPosition.x) || !float.IsFinite(hitPosition.y) || !float.IsFinite(hitPosition.z))
+            {
+                return;
+            }
+
             float intensity = extractedCount > 34UL ? 34f : extractedCount;
             Events.Publish(new VisualEffectRequestedEvent(
                 "vertical_slice.dig_burst",

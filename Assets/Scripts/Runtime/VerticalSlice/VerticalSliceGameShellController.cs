@@ -60,7 +60,7 @@ namespace StealEveryGem.VerticalSlice
                     return false;
                 }
 
-                GameSimulation restored = SaveGameSerializer.Restore(data);
+                GameSimulation restored = SaveGameSerializer.Restore(data, SaveValidationMode.StrictProduction);
                 ChamberDefinition chamber = GemCatalog.GetChamber(restored.CurrentChamber);
                 summary = new VerticalSliceSaveSummary(
                     true,

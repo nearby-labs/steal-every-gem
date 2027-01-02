@@ -182,6 +182,13 @@ namespace StealEveryGem.Tests.VerticalSlice
             Assert.That(summary.IsValid, Is.True);
             Assert.That(summary.ChamberName, Is.EqualTo("The Vault"));
             Assert.That(summary.LifetimeExtractedGems, Is.GreaterThan(0UL));
+
+            // StrictProduction invariants: tampered wallet exceeding lifetime fenced earnings must be rejected.
+            GameSaveData tampered = System.Text.Json.JsonSerializer.Deserialize<GameSaveData>(SaveGameSerializer.CaptureJson(sim))!;
+            tampered.WalletCents = tampered.LifetimeFencedCents + 1000L;
+            File.WriteAllText(savePath, System.Text.Json.JsonSerializer.Serialize(tampered));
+            Assert.That(VerticalSliceSaveProbe.TryInspectSaveFile(savePath, out VerticalSliceSaveSummary tamperedSummary), Is.False);
+            Assert.That(tamperedSummary.IsValid, Is.False);
         }
 
         [Test]
