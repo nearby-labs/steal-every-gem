@@ -315,7 +315,9 @@ namespace StealEveryGem.PlayableCore
                 return 0;
             }
 
-            extractionAccumulatorMicroGemTicks -= (long)extracted * MicroGemsPerGem * FixedTicksPerSecond;
+            extractionAccumulatorMicroGemTicks = extracted == wholeGems && !Economy.IsBagFull && !Vault.IsExcavated(CurrentChamber)
+                ? extractionAccumulatorMicroGemTicks - (long)extracted * MicroGemsPerGem * FixedTicksPerSecond
+                : 0L;
             return extracted;
         }
 

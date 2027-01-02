@@ -196,6 +196,40 @@ namespace StealEveryGem.PlayableCore
 
         private static void ValidateRestoredProgression(GameSimulation simulation)
         {
+            if (simulation.Economy.BagTotal > simulation.Economy.BagCapacity)
+            {
+                throw new InvalidOperationException(
+                    $"Bag carries {simulation.Economy.BagTotal:N0} gems, above its {simulation.Economy.BagCapacity:N0} capacity.");
+            }
+
+            foreach (GemDefinition gem in GemCatalog.All)
+            {
+                ulong remaining = simulation.Vault.Remaining(gem.Chamber, gem.Id);
+                ulong inBag = simulation.Economy.BagCounts[gem.Id];
+                ulong fenced = simulation.Economy.FencedCounts[gem.Id];
+                ulong accounted;
+                try
+                {
+                    accounted = checked(remaining + inBag + fenced);
+                }
+                catch (OverflowException)
+                {
+                    throw new InvalidOperationException($"Gem count overflow for {gem.Id} in {gem.Chamber}.");
+                }
+
+                if (accounted != gem.Count)
+                {
+                    throw new InvalidOperationException(
+                        $"{gem.Id} conservation violated: vault ({remaining:N0}) + bag ({inBag:N0}) + fenced ({fenced:N0}) != {gem.Count:N0}.");
+                }
+
+                if (gem.Chamber > simulation.CurrentChamber && remaining != gem.Count)
+                {
+                    throw new InvalidOperationException(
+                        $"Unreached chamber {gem.Chamber} cannot already have extracted or fenced {gem.Id} gems.");
+                }
+            }
+
             for (ChamberId chamber = ChamberId.Vault; chamber < simulation.CurrentChamber; chamber++)
             {
                 if (!simulation.Economy.IsChamberFenced(chamber))
@@ -221,6 +255,7 @@ namespace StealEveryGem.PlayableCore
             }
 
             var currentChamber = (ChamberId)data.CurrentChamber;
+            ulong expectedTotal = GemCatalog.GetChamber(currentChamber).TotalGems;
             if (data.VisualCellChamber >= 0)
             {
                 if (!Enum.IsDefined(typeof(ChamberId), data.VisualCellChamber))
@@ -233,18 +268,38 @@ namespace StealEveryGem.PlayableCore
                     throw new InvalidOperationException("Visual-cell state belongs to a different chamber.");
                 }
 
-                ulong expectedTotal = GemCatalog.GetChamber(currentChamber).TotalGems;
                 if (data.VisualCellTotalVirtualGems != expectedTotal)
                 {
                     throw new InvalidOperationException("Visual-cell state does not match the chamber gem population.");
                 }
-
-                return;
             }
-
-            if (currentChamber != ChamberId.Vault)
+            else if (currentChamber != ChamberId.Vault)
             {
                 throw new InvalidOperationException("Legacy visual-cell state is only valid for the Vault chamber.");
+            }
+
+            ulong visualSum = 0UL;
+            for (int i = 0; i < data.VisualCellRemaining.Length; i++)
+            {
+                long count = data.VisualCellRemaining[i];
+                if (count < 0L)
+                {
+                    throw new InvalidOperationException("Visual-cell state cannot contain negative gem counts.");
+                }
+
+                try
+                {
+                    visualSum = checked(visualSum + (ulong)count);
+                }
+                catch (OverflowException)
+                {
+                    throw new InvalidOperationException("Visual-cell state gem sum overflowed.");
+                }
+
+                if (visualSum > expectedTotal)
+                {
+                    throw new InvalidOperationException("Visual-cell state exceeds the chamber gem population.");
+                }
             }
         }
 
