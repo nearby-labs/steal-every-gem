@@ -9,7 +9,7 @@ namespace StealEveryGem.VerticalSlice
     /// machine gestures, and interface cues are synthesized at runtime; no copied audio assets are used.
     /// </summary>
     [RequireComponent(typeof(AudioSource))]
-    public sealed class VerticalSliceAudio : MonoBehaviour
+    public sealed class VerticalSliceAudio : MonoBehaviour, IVerticalSliceAudioSink
     {
         private const int SampleRate = 44100;
 
