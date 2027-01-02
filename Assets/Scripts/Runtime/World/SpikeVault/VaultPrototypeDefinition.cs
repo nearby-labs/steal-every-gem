@@ -86,12 +86,12 @@ namespace StealEveryGem.World.SpikeVault
         [Header("Fallback Colors")]
         public Color wallBaseColor = new Color(0.018f, 0.105f, 0.078f, 1f);
         public Color brassColor = new Color(0.67f, 0.42f, 0.12f, 1f);
-        public Color blackMetalColor = new Color(0.012f, 0.018f, 0.017f, 1f);
+        public Color blackMetalColor = new Color(0.14f, 0.155f, 0.19f, 1f);
         public Color carpetColor = new Color(0.42f, 0.018f, 0.026f, 1f);
         public Color carpetAccentColor = new Color(0.9f, 0.58f, 0.14f, 1f);
-        public Color bannerRedColor = new Color(0.48f, 0.025f, 0.04f, 1f);
-        public Color bannerPurpleColor = new Color(0.24f, 0.035f, 0.33f, 1f);
-        public Color bannerGreenColor = new Color(0.025f, 0.25f, 0.12f, 1f);
+        public Color bannerRedColor = new Color(0.66f, 0.05f, 0.09f, 1f);
+        public Color bannerPurpleColor = new Color(0.42f, 0.11f, 0.58f, 1f);
+        public Color bannerGreenColor = new Color(0.05f, 0.46f, 0.25f, 1f);
         public Color ropeColor = new Color(0.24f, 0.15f, 0.065f, 1f);
         public Color skylightColor = new Color(0.56f, 0.86f, 1f, 0.24f);
         public Color hatchColor = new Color(0.24f, 0.035f, 0.028f, 1f);

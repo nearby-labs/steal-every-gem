@@ -178,7 +178,11 @@ namespace StealEveryGem.VerticalSlice
         {
             var vault = new GameObject("PlayableVaultArchitecture");
             vault.transform.position = Vector3.zero;
-            vault.AddComponent<VaultArchitectureGenerator>();
+            VaultArchitectureGenerator generator = vault.AddComponent<VaultArchitectureGenerator>();
+            vault.AddComponent<VaultPresentation>().Build(
+                generator,
+                new VaultStationLayout(FencePosition, MarketPosition, FacetsPosition),
+                _softwareRenderer ? VaultPresentationProfile.Software : VaultPresentationProfile.Hardware);
         }
 
         private void CreateGemField()
@@ -217,7 +221,7 @@ namespace StealEveryGem.VerticalSlice
             _playerCamera = _player.GetComponentInChildren<Camera>(true);
             if (_playerCamera != null)
             {
-                _playerCamera.clearFlags = CameraClearFlags.Skybox;
+                _playerCamera.clearFlags = CameraClearFlags.SolidColor;
                 _playerCamera.backgroundColor = new Color(0.018f, 0.025f, 0.034f);
                 _playerCamera.nearClipPlane = 0.08f;
                 _playerCamera.farClipPlane = 120f;
@@ -247,8 +251,8 @@ namespace StealEveryGem.VerticalSlice
         {
             Material blackMetal = CreateLitMaterial("SliceBlackMetal", new Color(0.045f, 0.055f, 0.072f), 0.58f, 0.5f, 0.32f);
             Material brass = CreateLitMaterial("SliceBrass", new Color(0.72f, 0.42f, 0.09f), 0.86f, 0.48f);
-            Material glassGreen = CreateLitMaterial("SliceGlassGreen", new Color(0.02f, 0.72f, 0.28f), 0.12f, 0.86f, 1.35f);
-            Material glassRed = CreateLitMaterial("SliceGlassRed", new Color(0.72f, 0.015f, 0.025f), 0.05f, 0.82f, 1.1f);
+            Material glassGreen = CreateLitMaterial("SliceGlassGreen", new Color(0.02f, 0.72f, 0.28f), 0.12f, 0.86f, 0.5f);
+            Material glassRed = CreateLitMaterial("SliceGlassRed", new Color(0.72f, 0.015f, 0.025f), 0.05f, 0.82f, 0.5f);
             Material velvet = CreateLitMaterial("SliceVelvet", new Color(0.16f, 0.006f, 0.018f), 0.0f, 0.18f);
             Material signBacking = CreateLitMaterial("SliceSignBacking", new Color(0.006f, 0.008f, 0.012f), 0.1f, 0.24f, 0.018f);
 
@@ -261,7 +265,7 @@ namespace StealEveryGem.VerticalSlice
             Quaternion fenceLabelRotation = Quaternion.Euler(12f, 0f, 0f);
             CreateLabelBacking("FenceLabelBacking", fenceLabelPosition, fenceLabelRotation, new Vector2(3.55f, 0.72f), signBacking);
             CreateWorldLabel("FenceLabel", "FENCE GEMS", fenceLabelPosition, 0.22f, new Color(0.25f, 1f, 0.48f), fenceLabelRotation);
-            CreateStationLight("FenceStationLight", FencePosition + new Vector3(0f, 2.05f, 0.25f), new Color(0.18f, 1f, 0.42f), 2.4f, 5.2f);
+            CreateStationLight("FenceStationLight", FencePosition + new Vector3(0f, 1.9f, -1.5f), new Color(0.18f, 1f, 0.42f), 1.6f, 5.2f);
 
             CreatePrimitive(PrimitiveType.Cube, "BlackMarketCounter", MarketPosition + new Vector3(-0.7f, 0.55f, 0f), new Vector3(1.1f, 1.1f, 4.8f), blackMetal, true);
             for (int row = 0; row < 2; row++)
@@ -269,9 +273,8 @@ namespace StealEveryGem.VerticalSlice
                 for (int column = 0; column < 4; column++)
                 {
                     Vector3 slot = MarketPosition + new Vector3(-0.92f, 1.35f + row * 0.78f, -1.55f + column * 1.02f);
-                    GameObject frame = CreatePrimitive(PrimitiveType.Cube, "BlackMarketDisplay", slot, new Vector3(0.12f, 0.52f, 0.75f), brass, false);
-                    frame.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
-                    CreatePrimitive(PrimitiveType.Cube, "BlackMarketGlass", slot + new Vector3(-0.065f, 0f, 0f), new Vector3(0.055f, 0.39f, 0.58f), row == 0 ? glassRed : glassGreen, false).transform.rotation = Quaternion.Euler(0f, -90f, 0f);
+                    CreatePrimitive(PrimitiveType.Cube, "BlackMarketDisplay", slot, new Vector3(0.12f, 0.52f, 0.75f), brass, false);
+                    CreatePrimitive(PrimitiveType.Cube, "BlackMarketGlass", slot + new Vector3(-0.065f, 0f, 0f), new Vector3(0.055f, 0.39f, 0.58f), row == 0 ? glassRed : glassGreen, false);
                 }
             }
 
@@ -279,20 +282,20 @@ namespace StealEveryGem.VerticalSlice
             Quaternion marketLabelRotation = Quaternion.Euler(0f, 90f, 0f);
             CreateLabelBacking("BlackMarketLabelBacking", marketLabelPosition, marketLabelRotation, new Vector2(3.65f, 0.66f), signBacking);
             CreateWorldLabel("BlackMarketLabel", "BLACK MARKET", marketLabelPosition, 0.18f, new Color(1f, 0.16f, 0.22f), marketLabelRotation);
-            CreateStationLight("BlackMarketStationLight", MarketPosition + new Vector3(-1.0f, 2.3f, 0f), new Color(1f, 0.06f, 0.1f), 2.5f, 6.0f);
+            CreateStationLight("BlackMarketStationLight", MarketPosition + new Vector3(-2.5f, 2.0f, 0f), new Color(1f, 0.06f, 0.1f), 2.5f, 6.0f);
 
             CreatePrimitive(PrimitiveType.Cube, "FacetsTable", FacetsPosition + new Vector3(0.85f, 0.48f, 0f), new Vector3(1.15f, 0.96f, 4.3f), velvet, true);
             for (int board = 0; board < 3; board++)
             {
                 Vector3 lampPosition = FacetsPosition + new Vector3(0.25f, 1.28f, -1.35f + board * 1.35f);
-                CreatePrimitive(PrimitiveType.Cube, "FacetsLightboard", lampPosition, new Vector3(0.10f, 0.88f, 1.05f), board == 0 ? glassGreen : blackMetal, false).transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+                CreatePrimitive(PrimitiveType.Cube, "FacetsLightboard", lampPosition, new Vector3(0.10f, 0.88f, 1.05f), board == 0 ? glassGreen : blackMetal, false);
             }
 
             Vector3 facetsLabelPosition = FacetsPosition + new Vector3(0.55f, 2.2f, 0f);
             Quaternion facetsLabelRotation = Quaternion.Euler(0f, -90f, 0f);
             CreateLabelBacking("FacetsLabelBacking", facetsLabelPosition, facetsLabelRotation, new Vector2(2.1f, 0.66f), signBacking);
             CreateWorldLabel("FacetsLabel", "FACETS", facetsLabelPosition, 0.19f, new Color(0.25f, 0.85f, 1f), facetsLabelRotation);
-            CreateStationLight("FacetsStationLight", FacetsPosition + new Vector3(0.7f, 2.1f, 0f), new Color(0.18f, 0.72f, 1f), 2.2f, 5.5f);
+            CreateStationLight("FacetsStationLight", FacetsPosition + new Vector3(2.1f, 1.9f, 0f), new Color(0.18f, 0.72f, 1f), 2.2f, 5.5f);
         }
 
         private static void CreateStationLight(string name, Vector3 position, Color color, float intensity, float range)

@@ -14,6 +14,7 @@ namespace StealEveryGem.World.SpikeVault
 
         public int VertexCount => vertices.Count;
         public int TriangleCount => triangles.Count / 3;
+        public IReadOnlyList<Vector3> Vertices => vertices;
 
         public int AddVertex(Vector3 position, Vector3 normal, Vector2 uv)
         {
