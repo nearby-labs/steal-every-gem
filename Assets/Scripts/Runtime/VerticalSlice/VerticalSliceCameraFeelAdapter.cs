@@ -39,6 +39,7 @@ namespace StealEveryGem.VerticalSlice
         public const string DigHold = "vertical_slice.dig.hold";
         public const string Fence = "vertical_slice.fence";
         public const string Purchase = "vertical_slice.purchase";
+        public const string Descend = "vertical_slice.descend";
     }
 
     /// <summary>
@@ -114,6 +115,12 @@ namespace StealEveryGem.VerticalSlice
                         new Vector3(0f, 0.008f * strength, 0f),
                         new Vector3(-1.8f * strength, 0f, 0f),
                         1.2f * strength);
+                    break;
+                case VerticalSliceCameraImpulses.Descend:
+                    _sink.AddKick(
+                        new Vector3(0f, -0.028f * strength, 0f),
+                        new Vector3(3.2f * strength, 0f, 0f),
+                        2.4f * strength);
                     break;
                 default:
                     return;

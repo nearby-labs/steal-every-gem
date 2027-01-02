@@ -20,6 +20,7 @@ namespace StealEveryGem.VerticalSlice
         private AudioClip _purchaseClip = null!;
         private AudioClip _deniedClip = null!;
         private AudioClip _bagFullClip = null!;
+        private AudioClip _descendClip = null!;
         private int _voiceIndex;
         private int _digClipIndex;
 
@@ -42,6 +43,7 @@ namespace StealEveryGem.VerticalSlice
             _purchaseClip = CreatePurchaseClip();
             _deniedClip = CreateToneClip("DeniedThunk", 0.19f, 155f, 92f, 0.34f);
             _bagFullClip = CreateBagFullClip();
+            _descendClip = CreateDescendClip();
             CreateAtmosphere();
         }
 
@@ -76,6 +78,11 @@ namespace StealEveryGem.VerticalSlice
         public void PlayBagFull()
         {
             Play(_bagFullClip, 1f, 0.62f);
+        }
+
+        public void PlayDescend()
+        {
+            Play(_descendClip, 1f, 0.66f);
         }
 
         private void CreateVoices()
@@ -212,6 +219,33 @@ namespace StealEveryGem.VerticalSlice
             AddBell(samples, 0.18f, 164f, 0.22f, 0.32f);
             Normalize(samples, 0.70f);
             return CreateClip("BagFullPressure", samples);
+        }
+
+        private static AudioClip CreateDescendClip()
+        {
+            const float durationSeconds = 1.35f;
+            int sampleCount = Mathf.CeilToInt(durationSeconds * SampleRate);
+            var samples = new float[sampleCount];
+            uint state = 0xd35eedu;
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float time = i / (float)SampleRate;
+                float progress = time / durationSeconds;
+                float sweepHz = Mathf.Lerp(180f, 52f, progress);
+                float envelope = Mathf.Clamp01(time / 0.05f) * Mathf.Clamp01((durationSeconds - time) / 0.42f);
+                samples[i] += Mathf.Sin(Mathf.PI * 2f * sweepHz * time) * 0.18f * envelope;
+                samples[i] += Mathf.Sin(Mathf.PI * 2f * sweepHz * 0.5f * time + 0.4f) * 0.11f * envelope;
+            }
+
+            for (float impact = 0.12f; impact < 0.78f; impact += 0.18f)
+            {
+                AddNoiseTransient(samples, impact, 0.026f, 260f + Next01(ref state) * 90f, 0.22f, ref state);
+            }
+
+            AddBell(samples, 0.86f, 392f, 0.36f, 0.32f);
+            AddBell(samples, 0.91f, 784f, 0.30f, 0.18f);
+            Normalize(samples, 0.72f);
+            return CreateClip("HatchDescend", samples);
         }
 
         private static AudioClip CreateVaultAtmosphereClip()

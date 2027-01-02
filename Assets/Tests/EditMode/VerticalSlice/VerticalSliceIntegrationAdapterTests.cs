@@ -177,6 +177,14 @@ namespace StealEveryGem.Tests.VerticalSlice
             Assert.AreEqual(1, audioSink.FenceGemCounts.Count);
             Assert.AreEqual(1UL, audioSink.FenceGemCounts[0]);
             Assert.AreEqual(3, cameraSink.KickCount);
+
+            composition.NotifyFacetCut("stronger_hands_1", 1UL);
+            Assert.AreEqual(2, audioSink.PurchaseCount);
+            Assert.AreEqual(4, cameraSink.KickCount);
+
+            composition.NotifyDescend(PlayableChamberId.Strongroom);
+            Assert.AreEqual(1, audioSink.DescendCount);
+            Assert.AreEqual(5, cameraSink.KickCount);
         }
 
         [Test]
@@ -250,6 +258,17 @@ namespace StealEveryGem.Tests.VerticalSlice
                 simulation,
                 new VerticalSliceHudContext(nearFence: false, nearMarket: false, digTargetValid: true, currentTimeSeconds: 10f));
             Assert.AreEqual("HOLD LMB — STEAL GEMS", holdState.PromptText);
+
+            // Facets and hatch prompts reflect authoritative carat balance and hatch state.
+            VerticalSliceHudState facetsPrompt = composition.HudPresenter.BuildState(
+                simulation,
+                new VerticalSliceHudContext(nearFence: false, nearMarket: false, digTargetValid: false, currentTimeSeconds: 10f, nearFacets: true));
+            Assert.IsTrue(facetsPrompt.PromptText.StartsWith("E — OPEN FACETS BOARD ("));
+
+            VerticalSliceHudState sealedHatchPrompt = composition.HudPresenter.BuildState(
+                simulation,
+                new VerticalSliceHudContext(nearFence: false, nearMarket: false, digTargetValid: false, currentTimeSeconds: 10f, nearHatch: true));
+            Assert.IsTrue(sealedHatchPrompt.PromptText.StartsWith("HATCH SEALED —"));
         }
 
         [Test]
@@ -316,12 +335,14 @@ namespace StealEveryGem.Tests.VerticalSlice
             public int PurchaseCount { get; private set; }
             public int DeniedCount { get; private set; }
             public int BagFullCount { get; private set; }
+            public int DescendCount { get; private set; }
 
             public void PlayDig(float pitch) => DigPitches.Add(pitch);
             public void PlayFence(ulong gemCount) => FenceGemCounts.Add(gemCount);
             public void PlayPurchase() => PurchaseCount++;
             public void PlayDenied() => DeniedCount++;
             public void PlayBagFull() => BagFullCount++;
+            public void PlayDescend() => DescendCount++;
         }
 
         private sealed class RecordingCameraSink : IVerticalSliceCameraImpulseSink

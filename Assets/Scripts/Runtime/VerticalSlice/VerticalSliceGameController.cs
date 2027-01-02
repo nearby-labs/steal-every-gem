@@ -46,7 +46,9 @@ namespace StealEveryGem.VerticalSlice
         private Camera _playerCamera = null!;
         private SpikeGemRenderController _gemRenderer = null!;
         private VerticalSliceAudio _audio = null!;
+        private readonly FacetsBoardView _facetsBoard = new FacetsBoardView();
         private ParticleSystem _digParticles = null!;
+        private GameObject? _hatchDoor;
 
         private Vector3 _digTarget;
         private bool _digTargetValid;
@@ -124,11 +126,25 @@ namespace StealEveryGem.VerticalSlice
                 return;
             }
 
-            HandleCursorInput();
+            bool facetsWasOpen = _facetsBoard.IsOpen;
+            if (facetsWasOpen)
+            {
+                UpdateFacetsBoard();
+            }
+            else
+            {
+                HandleCursorInput();
+            }
+
             UpdateDigTarget();
             AdvanceSimulation(Time.deltaTime);
-            HandleContextActions();
+            if (!facetsWasOpen)
+            {
+                HandleContextActions();
+            }
+
             UpdateDigAudio(Time.deltaTime);
+            UpdateHatchVisual();
             _composition.Tick(Time.unscaledDeltaTime);
             UpdateAdaptiveSoftwareResolution(Time.unscaledDeltaTime);
         }
@@ -189,9 +205,21 @@ namespace StealEveryGem.VerticalSlice
             {
                 Debug.LogWarning("VaultArchitectureGenerator validation report was not valid; falling back to safe anchor coordinates.");
             }
+
+            _hatchDoor = GameObject.Find("Hatch_ClosedDoor");
         }
 
         private void CreateGemField()
+        {
+            var gems = new GameObject("VaultGemDensitySurface");
+            gems.SetActive(false);
+            gems.transform.position = Vector3.zero;
+            _gemRenderer = gems.AddComponent<SpikeGemRenderController>();
+            ConfigureGemFieldForChamber(ChamberId.Vault);
+            gems.SetActive(true);
+        }
+
+        private void ConfigureGemFieldForChamber(ChamberId chamber)
         {
             GemDensityFieldSettings density = GemDensityFieldSettings.CreateVaultSpike();
             density.ChunksX = 4;
@@ -202,21 +230,51 @@ namespace StealEveryGem.VerticalSlice
             density.ChamberRadiusXScale = 1.42f;
             density.ChamberRadiusZScale = 0.92f;
             density.LayerCount = 5;
-            density.TotalVirtualGems = 1_000_000L;
-            density.SurfaceAmplitude = 0.55f;
+            density.TotalVirtualGems = (long)GemCatalog.GetChamber(chamber).TotalGems;
+            density.Seed += (int)chamber * 7919;
+            density.SurfaceAmplitude = chamber switch
+            {
+                ChamberId.Vault => 0.55f,
+                ChamberId.Strongroom => 0.68f,
+                _ => 0.82f,
+            };
+            density.LodeFrequency = chamber switch
+            {
+                ChamberId.Vault => 0.075f,
+                ChamberId.Strongroom => 0.064f,
+                _ => 0.052f,
+            };
             density.ExcavationDepthScale = 1.65f;
             density.LayerDepthStride = GemDensityMath.DefaultLayerDepthStride;
 
             GemVisualPlanSettings visualPlan = GemVisualPlanSettings.CreateDefault();
             visualPlan.MaxInstancesPerChunk = _softwareRenderer ? 144 : 256;
             visualPlan.SurfaceLift = 0.045f;
+            _gemRenderer.Configure(density, visualPlan, CreateGemLayerVisuals(chamber));
+        }
 
-            var gems = new GameObject("VaultGemDensitySurface");
-            gems.SetActive(false);
-            gems.transform.position = Vector3.zero;
-            _gemRenderer = gems.AddComponent<SpikeGemRenderController>();
-            _gemRenderer.Configure(density, visualPlan, GemLayerVisual.CreateVaultDefaults());
-            gems.SetActive(true);
+        private static GemLayerVisual[] CreateGemLayerVisuals(ChamberId chamber)
+        {
+            return chamber switch
+            {
+                ChamberId.Vault => GemLayerVisual.CreateVaultDefaults(),
+                ChamberId.Strongroom => new[]
+                {
+                    new GemLayerVisual("topaz", new Color(1.00f, 0.38f, 0.03f), GemVisualShape.EmeraldCut, 0.18f, 0.78f, 0.04f, 0.11f),
+                    new GemLayerVisual("aquamarine", new Color(0.04f, 0.78f, 0.92f), GemVisualShape.Teardrop, 0.17f, 0.84f, 0.02f, 0.12f),
+                    new GemLayerVisual("garnet", new Color(0.48f, 0.015f, 0.05f), GemVisualShape.CushionCut, 0.18f, 0.76f, 0.05f, 0.10f),
+                    new GemLayerVisual("tanzanite", new Color(0.20f, 0.12f, 0.86f), GemVisualShape.CrystalShard, 0.17f, 0.82f, 0.03f, 0.13f),
+                    new GemLayerVisual("alexandrite", new Color(0.08f, 0.64f, 0.52f), GemVisualShape.RoundBrilliant, 0.16f, 0.88f, 0.04f, 0.16f),
+                },
+                _ => new[]
+                {
+                    new GemLayerVisual("peridot", new Color(0.46f, 0.94f, 0.04f), GemVisualShape.FacetedOval, 0.15f, 0.76f, 0.03f, 0.11f),
+                    new GemLayerVisual("spinel", new Color(0.92f, 0.06f, 0.32f), GemVisualShape.Teardrop, 0.17f, 0.82f, 0.03f, 0.13f),
+                    new GemLayerVisual("fire_opal", new Color(1.00f, 0.20f, 0.02f), GemVisualShape.CrystalShard, 0.17f, 0.78f, 0.02f, 0.18f),
+                    new GemLayerVisual("black_diamond", new Color(0.035f, 0.055f, 0.09f), GemVisualShape.CrystalShard, 0.18f, 0.94f, 0.12f, 0.22f),
+                    new GemLayerVisual("red_diamond", new Color(1.00f, 0.01f, 0.035f), GemVisualShape.RoundBrilliant, 0.17f, 0.96f, 0.00f, 0.26f),
+                },
+            };
         }
 
         private void CreatePlayer()
@@ -244,7 +302,7 @@ namespace StealEveryGem.VerticalSlice
 
             _toolUseBridge = new VerticalSliceToolUseBridge(
                 _composition.Toolbelt,
-                () => Cursor.lockState == CursorLockMode.Locked);
+                () => Cursor.lockState == CursorLockMode.Locked && !_facetsBoard.IsOpen);
             _toolUseBridge.Bind(_player.ToolHotbar);
         }
 
@@ -694,10 +752,23 @@ namespace StealEveryGem.VerticalSlice
             bool bagPurchasePressed = WasKeyPressed(Key.R);
             bool nearFence = IsNear(_vaultLayout.FencePosition, 2.35f);
             bool nearMarket = IsNear(_vaultLayout.MarketPosition + new Vector3(-1.1f, 0f, 0f), 3.4f);
+            bool nearHatch = IsNear(_vaultLayout.HatchPosition, 1.85f);
+
+            if (nearHatch && interactPressed)
+            {
+                TryDescendChamber();
+                return;
+            }
 
             if (nearFence && interactPressed)
             {
                 FenceBag();
+                return;
+            }
+
+            if (IsNearFacets() && interactPressed)
+            {
+                OpenFacetsBoard();
                 return;
             }
 
@@ -714,6 +785,107 @@ namespace StealEveryGem.VerticalSlice
             if (bagPurchasePressed)
             {
                 TryPurchaseNextBag();
+            }
+        }
+
+        private bool IsNearFacets()
+        {
+            return IsNear(_vaultLayout.FacetsPosition + new Vector3(1.1f, 0f, 0f), 3.4f);
+        }
+
+        private void TryDescendChamber()
+        {
+            if (_simulation.CurrentChamber == ChamberId.Hoard)
+            {
+                ShowStatus("The Hoard is the final chamber.", 2.5f);
+                _composition.NotifyDenied();
+                return;
+            }
+
+            ChamberDefinition chamber = GemCatalog.GetChamber(_simulation.CurrentChamber);
+            if (!_simulation.IsHatchOpen(_simulation.CurrentChamber))
+            {
+                ulong remaining = _simulation.Vault.Remaining(_simulation.CurrentChamber);
+                ShowStatus($"Hatch sealed — fence {remaining:N0} more {chamber.DisplayName} gems.", 3.2f);
+                _composition.NotifyDenied();
+                return;
+            }
+
+            if (!_simulation.TryDescend())
+            {
+                _composition.NotifyDenied();
+                return;
+            }
+
+            ChamberDefinition destination = GemCatalog.GetChamber(_simulation.CurrentChamber);
+            _toolUseBridge?.ResetUseState();
+            ConfigureGemFieldForChamber(_simulation.CurrentChamber);
+            _gemRenderer.RebuildFromSettings();
+            ApplyPlayerTransform(new PlayerSaveTransform
+            {
+                X = PlayerSpawnPosition.x,
+                Y = PlayerSpawnPosition.y,
+                Z = PlayerSpawnPosition.z,
+                YawDegrees = 180f,
+                PitchDegrees = -5f
+            });
+            ShowStatus($"Descended into {destination.DisplayName.ToUpperInvariant()} — {destination.TotalGems:N0} gems below.", 5.5f);
+            _composition.NotifyDescend(_simulation.CurrentChamber);
+            SaveGame(false);
+        }
+
+        private void UpdateHatchVisual()
+        {
+            if (_hatchDoor == null)
+            {
+                return;
+            }
+
+            bool open = _simulation.CurrentChamber != ChamberId.Hoard && _simulation.IsHatchOpen(_simulation.CurrentChamber);
+            if (_hatchDoor.activeSelf == open)
+            {
+                _hatchDoor.SetActive(!open);
+            }
+        }
+
+        private void OpenFacetsBoard()
+        {
+            _facetsBoard.Open();
+            _toolUseBridge?.ResetUseState();
+            _player.InputEnabled = false;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        private void CloseFacetsBoard()
+        {
+            _facetsBoard.Close();
+            _player.InputEnabled = true;
+            _cursorUnlockRequested = false;
+            LockCursor();
+        }
+
+        private void UpdateFacetsBoard()
+        {
+            switch (_facetsBoard.ReadInput())
+            {
+                case FacetsBoardCommand.Close:
+                    CloseFacetsBoard();
+                    break;
+                case FacetsBoardCommand.Cut:
+                    FacetDefinition facet = _facetsBoard.FocusedFacet;
+                    if (_simulation.TryCutFacet(facet))
+                    {
+                        ShowStatus($"{facet.DisplayName} cut.", 2.2f);
+                        _composition.NotifyFacetCut(facet.Id, facet.CostCarats);
+                        SaveGame(false);
+                    }
+                    else
+                    {
+                        _composition.NotifyDenied();
+                    }
+
+                    break;
             }
         }
 
@@ -741,7 +913,7 @@ namespace StealEveryGem.VerticalSlice
             }
 
             ShowStatus($"Fenced {VerticalSliceHudPresenter.FormatMoney(receipt.TotalCents)}", 3.2f);
-            bool hatchOpened = _simulation.IsHatchOpen(ChamberId.Vault);
+            bool hatchOpened = _simulation.IsHatchOpen(_simulation.CurrentChamber);
             _composition.NotifyFenced(receipt, fencedGemCount, hatchOpened, _simulation.CurrentChamber);
             SaveGame(false);
         }
@@ -757,6 +929,13 @@ namespace StealEveryGem.VerticalSlice
 
             var tool = (PlayableToolId)nextIndex;
             ToolDefinition definition = EconomyCatalog.GetTool(tool);
+            if (_simulation.CurrentChamber < definition.UnlockChamber)
+            {
+                ShowStatus($"{definition.DisplayName} is locked until {GemCatalog.GetChamber(definition.UnlockChamber).DisplayName}.", 3f);
+                _composition.NotifyDenied();
+                return;
+            }
+
             if (!_simulation.Economy.TryPurchaseTool(tool))
             {
                 ShowStatus($"Need {VerticalSliceHudPresenter.FormatMoney(definition.PriceCents)} for {definition.DisplayName}.", 2.8f);
@@ -787,7 +966,7 @@ namespace StealEveryGem.VerticalSlice
                 return;
             }
 
-            ShowStatus($"{next.DisplayName} acquired — capacity {next.Capacity:N0}.", 3f);
+            ShowStatus($"{next.DisplayName} acquired — capacity {_simulation.Economy.BagCapacity:N0}.", 3f);
             _composition.NotifyPurchase("bag:" + nextIndex, next.PriceCents);
             SaveGame(false);
         }
@@ -839,6 +1018,7 @@ namespace StealEveryGem.VerticalSlice
                 _simulation = SaveGameSerializer.Restore(saveData);
                 _composition.AttachSimulation(_simulation);
                 _toolUseBridge?.ResetUseState();
+                ConfigureGemFieldForChamber(_simulation.CurrentChamber);
                 if (saveData.PlayerTransform != null)
                 {
                     ApplyPlayerTransform(saveData.PlayerTransform);
@@ -871,6 +1051,7 @@ namespace StealEveryGem.VerticalSlice
             _simulationAccumulatorSeconds = 0d;
             _wasBagFull = false;
             SyncHotbarToEconomy();
+            ConfigureGemFieldForChamber(ChamberId.Vault);
             _gemRenderer.RebuildFromSettings();
             ApplyPlayerTransform(new PlayerSaveTransform
             {
@@ -989,7 +1170,8 @@ namespace StealEveryGem.VerticalSlice
                 return;
             }
 
-            ulong extracted = Math.Min(_simulation.LifetimeExtractedGems, 1_000_000UL);
+            ChamberDefinition chamber = GemCatalog.GetChamber(_simulation.CurrentChamber);
+            ulong extracted = chamber.TotalGems - _simulation.Vault.Remaining(_simulation.CurrentChamber);
             if (extracted > 0)
             {
                 _gemRenderer.Excavate(Vector3.zero, 30f, (long)extracted);
@@ -1027,16 +1209,29 @@ namespace StealEveryGem.VerticalSlice
                 return;
             }
 
+            if (_facetsBoard.IsOpen)
+            {
+                if (Event.current.type == EventType.Repaint)
+                {
+                    _facetsBoard.Draw(_simulation);
+                }
+
+                return;
+            }
+
             bool nearFence = _player != null && IsNear(_vaultLayout.FencePosition, 2.35f);
             bool nearMarket = _player != null && IsNear(_vaultLayout.MarketPosition + new Vector3(-1.1f, 0f, 0f), 3.4f);
+            bool nearFacets = _player != null && IsNearFacets();
+            bool nearHatch = _player != null && IsNear(_vaultLayout.HatchPosition, 1.85f);
             VerticalSliceHudState state = _composition.HudPresenter.BuildState(
                 _simulation,
-                new VerticalSliceHudContext(nearFence, nearMarket, _digTargetValid, Time.unscaledTime));
+                new VerticalSliceHudContext(nearFence, nearMarket, _digTargetValid, Time.unscaledTime, nearFacets, nearHatch));
 
             DrawHud(state);
             DrawCrosshair(state);
             DrawPrompt(state);
             DrawStatusMessage(state);
+            DrawCompletionOverlay();
         }
 
         private static float GetUiScale()
@@ -1137,6 +1332,36 @@ namespace StealEveryGem.VerticalSlice
             GUI.Label(rect, prompt, _promptStyle);
         }
 
+        private void DrawCompletionOverlay()
+        {
+            if (!_simulation.IsHatchOpen(ChamberId.Hoard))
+            {
+                return;
+            }
+
+            float scale = GetUiScale();
+            float width = Mathf.Min(Screen.width - 80f * scale, 980f * scale);
+            float height = 190f * scale;
+            Rect rect = new Rect((Screen.width - width) * 0.5f, (Screen.height - height) * 0.5f, width, height);
+            DrawPanel(rect, new Color(0.025f, 0.012f, 0.002f, 0.94f));
+            GUI.Label(
+                new Rect(rect.x + 30f * scale, rect.y + 24f * scale, rect.width - 60f * scale, 42f * scale),
+                "HEIST COMPLETE — EVERY GEM FENCED",
+                _messageStyle);
+            long elapsedSeconds = _simulation.ElapsedMicroseconds / GameSimulation.MicrosecondsPerSecond;
+            long elapsedHours = elapsedSeconds / 3600L;
+            long elapsedMinutes = elapsedSeconds / 60L % 60L;
+            long elapsedRemainderSeconds = elapsedSeconds % 60L;
+            GUI.Label(
+                new Rect(rect.x + 40f * scale, rect.y + 82f * scale, rect.width - 80f * scale, 70f * scale),
+                $"{_simulation.LifetimeExtractedGems:N0} gems stolen  ·  {VerticalSliceHudPresenter.FormatMoney(_simulation.Economy.LifetimeFencedCents)} fenced  ·  {_simulation.Facets.CutCount}/{FacetCatalog.TotalFacetCount} facets cut  ·  {elapsedHours:00}:{elapsedMinutes:00}:{elapsedRemainderSeconds:00}",
+                _promptStyle);
+            GUI.Label(
+                new Rect(rect.x + 40f * scale, rect.y + 140f * scale, rect.width - 80f * scale, 30f * scale),
+                "F10 twice starts a new heist",
+                _smallStyle);
+        }
+
         private void DrawStatusMessage(VerticalSliceHudState state)
         {
             if (!state.HasActiveStatus)
@@ -1152,7 +1377,7 @@ namespace StealEveryGem.VerticalSlice
             GUI.Label(rect, state.StatusMessage, _messageStyle);
         }
 
-        private static void DrawPanel(Rect rect, Color color)
+        internal static void DrawPanel(Rect rect, Color color)
         {
             DrawSolid(rect, color);
             DrawSolid(new Rect(rect.x, rect.y, rect.width, 1f), new Color(1f, 0.72f, 0.18f, 0.32f));
@@ -1164,7 +1389,7 @@ namespace StealEveryGem.VerticalSlice
             DrawSolid(new Rect(rect.x + 1f, rect.y + 1f, Mathf.Max(0f, rect.width - 2f) * Mathf.Clamp01(fill), rect.height - 2f), color);
         }
 
-        private static void DrawSolid(Rect rect, Color color)
+        internal static void DrawSolid(Rect rect, Color color)
         {
             Color previous = GUI.color;
             GUI.color = color;
@@ -1172,7 +1397,7 @@ namespace StealEveryGem.VerticalSlice
             GUI.color = previous;
         }
 
-        private static bool WasKeyPressed(Key key)
+        internal static bool WasKeyPressed(Key key)
         {
             return Keyboard.current != null && Keyboard.current[key].wasPressedThisFrame;
         }

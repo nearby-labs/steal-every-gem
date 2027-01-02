@@ -6,16 +6,25 @@ using StealEveryGem.Core.Contracts;
 using StealEveryGem.Core.Events;
 using StealEveryGem.Core.Services;
 using StealEveryGem.PlayableCore;
+using PlayableChamberId = StealEveryGem.PlayableCore.ChamberId;
 using PlayableToolId = StealEveryGem.PlayableCore.ToolId;
 
 namespace StealEveryGem.VerticalSlice
 {
     public readonly struct VerticalSliceHudContext
     {
-        public VerticalSliceHudContext(bool nearFence, bool nearMarket, bool digTargetValid, float currentTimeSeconds)
+        public VerticalSliceHudContext(
+            bool nearFence,
+            bool nearMarket,
+            bool digTargetValid,
+            float currentTimeSeconds,
+            bool nearFacets = false,
+            bool nearHatch = false)
         {
             NearFence = nearFence;
             NearMarket = nearMarket;
+            NearFacets = nearFacets;
+            NearHatch = nearHatch;
             DigTargetValid = digTargetValid;
             CurrentTimeSeconds = currentTimeSeconds;
         }
@@ -23,6 +32,10 @@ namespace StealEveryGem.VerticalSlice
         public bool NearFence { get; }
 
         public bool NearMarket { get; }
+
+        public bool NearFacets { get; }
+
+        public bool NearHatch { get; }
 
         public bool DigTargetValid { get; }
 
@@ -128,7 +141,7 @@ namespace StealEveryGem.VerticalSlice
                 BagText = $"BAG     {simulation.Economy.BagTotal:N0} / {simulation.Economy.BagCapacity:N0}",
                 BagFillRatio = bagFill,
                 IsBagFull = simulation.Economy.IsBagFull,
-                VaultText = $"VAULT   {remaining:N0} LEFT   ({excavated:N0} TAKEN)",
+                VaultText = $"{chamber.DisplayName.ToUpperInvariant()}   {remaining:N0} LEFT   ({excavated:N0} TAKEN)",
                 CaratsText = $"CARATS  {simulation.CaratBalance:N0}   NEXT IN {simulation.GemsUntilNextCarat:N0}",
                 ToolText = $"TOOL    {tool.DisplayName.ToUpperInvariant()}  ·  {toolMode}",
                 PromptText = prompt,
@@ -175,15 +188,16 @@ namespace StealEveryGem.VerticalSlice
 
         private static string FormatToolMode(GameSimulation simulation, ToolDefinition tool)
         {
+            decimal toolOutput = simulation.GetToolOutputMicroGems(tool.Id) / (decimal)GameSimulation.MicroGemsPerGem;
             if (tool.UseMode == ToolUseMode.Click)
             {
                 float cooldownSeconds = simulation.MicrosecondsUntilNextBurstUse / (float)GameSimulation.MicrosecondsPerSecond;
                 return cooldownSeconds > 0.01f
-                    ? $"CLICK {tool.BurstGemCount:N0}/USE · {cooldownSeconds:0.0}s"
-                    : $"CLICK {tool.BurstGemCount:N0}/USE · READY";
+                    ? $"CLICK {toolOutput:#,0.##}/USE · {cooldownSeconds:0.0}s"
+                    : $"CLICK {toolOutput:#,0.##}/USE · READY";
             }
 
-            return $"HOLD {tool.BaseRateMicroGemsPerSecond / GameSimulation.MicroGemsPerGem:N0}/S";
+            return $"HOLD {toolOutput:#,0.##}/S";
         }
 
         private static string BuildPrompt(GameSimulation simulation, ToolDefinition equippedTool, in VerticalSliceHudContext context)
@@ -202,7 +216,9 @@ namespace StealEveryGem.VerticalSlice
                 if (nextToolIndex >= 0)
                 {
                     ToolDefinition nextTool = EconomyCatalog.GetTool((PlayableToolId)nextToolIndex);
-                    toolText = $"E BUY {nextTool.DisplayName.ToUpperInvariant()} {FormatMoney(nextTool.PriceCents)}";
+                    toolText = simulation.CurrentChamber < nextTool.UnlockChamber
+                        ? $"{nextTool.DisplayName.ToUpperInvariant()} UNLOCKS IN {GemCatalog.GetChamber(nextTool.UnlockChamber).DisplayName.ToUpperInvariant()}"
+                        : $"E BUY {nextTool.DisplayName.ToUpperInvariant()} {FormatMoney(nextTool.PriceCents)}";
                 }
 
                 string bagText = "MAX BAG";
@@ -214,6 +230,27 @@ namespace StealEveryGem.VerticalSlice
                 }
 
                 return toolText + "\n" + bagText;
+            }
+
+            if (context.NearFacets)
+            {
+                return $"E — OPEN FACETS BOARD ({simulation.CaratBalance:N0} CARATS)";
+            }
+
+            if (context.NearHatch)
+            {
+                if (simulation.CurrentChamber == PlayableChamberId.Hoard)
+                {
+                    return "THE FINAL HOARD — FENCE EVERY GEM";
+                }
+
+                if (simulation.IsHatchOpen(simulation.CurrentChamber))
+                {
+                    ChamberDefinition nextChamber = GemCatalog.GetChamber((PlayableChamberId)((int)simulation.CurrentChamber + 1));
+                    return $"E — DESCEND INTO {nextChamber.DisplayName.ToUpperInvariant()}";
+                }
+
+                return $"HATCH SEALED — {simulation.Vault.Remaining(simulation.CurrentChamber):N0} GEMS REMAIN";
             }
 
             if (simulation.Economy.IsBagFull)
@@ -236,9 +273,19 @@ namespace StealEveryGem.VerticalSlice
             ShowStatus("Bag full — fence it at the green machine.", 3.5f, _lastObservedTimeSeconds);
         }
 
-        private void HandleHatchOpened(HatchOpenedEvent _)
+        private void HandleHatchOpened(HatchOpenedEvent hatchEvent)
         {
-            ShowStatus("THE VAULT IS CLEAN — hatch unlocked.", 6f, _lastObservedTimeSeconds);
+            if (hatchEvent.Chamber == StealEveryGem.Data.ChamberId.Hoard)
+            {
+                ShowStatus("EVERY GEM IS FENCED — the heist is complete.", 8f, _lastObservedTimeSeconds);
+                return;
+            }
+
+            PlayableChamberId playableChamber = hatchEvent.Chamber == StealEveryGem.Data.ChamberId.Strongroom
+                ? PlayableChamberId.Strongroom
+                : PlayableChamberId.Vault;
+            string chamberName = GemCatalog.GetChamber(playableChamber).DisplayName.ToUpperInvariant();
+            ShowStatus($"{chamberName} IS CLEAN — hatch unlocked.", 6f, _lastObservedTimeSeconds);
         }
 
         private void Unsubscribe()

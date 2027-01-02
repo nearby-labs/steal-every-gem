@@ -215,6 +215,21 @@ namespace StealEveryGem.VerticalSlice
             Events.Publish(new CameraImpulseRequestedEvent(VerticalSliceCameraImpulses.Purchase, 1f, 0.14f));
         }
 
+        public void NotifyFacetCut(string facetId, ulong caratCost)
+        {
+            long clampedCost = caratCost > long.MaxValue ? long.MaxValue : (long)caratCost;
+            var result = new PurchaseResult("facet:" + facetId, true, clampedCost, string.Empty);
+            Events.Publish(new PurchaseCompletedEvent(result, 0));
+            Events.Publish(AudioCueRequestedEvent.NonSpatial(VerticalSliceAudioCues.Purchase, AudioCueBus.Ui, 0.58f, 1f));
+            Events.Publish(new CameraImpulseRequestedEvent(VerticalSliceCameraImpulses.Purchase, 0.9f, 0.14f));
+        }
+
+        public void NotifyDescend(PlayableChamberId destination)
+        {
+            Events.Publish(AudioCueRequestedEvent.NonSpatial(VerticalSliceAudioCues.Descend, AudioCueBus.Effects, 0.66f, 1f));
+            Events.Publish(new CameraImpulseRequestedEvent(VerticalSliceCameraImpulses.Descend, 1f, 0.35f));
+        }
+
         public void NotifyDenied()
         {
             Events.Publish(AudioCueRequestedEvent.NonSpatial(VerticalSliceAudioCues.Denied, AudioCueBus.Ui, 0.52f, 1f));

@@ -19,6 +19,8 @@ namespace StealEveryGem.VerticalSlice
         void PlayDenied();
 
         void PlayBagFull();
+
+        void PlayDescend();
     }
 
     public static class VerticalSliceAudioCues
@@ -30,6 +32,7 @@ namespace StealEveryGem.VerticalSlice
         public const string Purchase = "vertical_slice.purchase";
         public const string Denied = "vertical_slice.denied";
         public const string BagFull = "vertical_slice.bag_full";
+        public const string Descend = "vertical_slice.descend";
 
         public static string GetFenceCueId(ulong gemCount)
         {
@@ -111,6 +114,9 @@ namespace StealEveryGem.VerticalSlice
                     break;
                 case VerticalSliceAudioCues.BagFull:
                     _sink.PlayBagFull();
+                    break;
+                case VerticalSliceAudioCues.Descend:
+                    _sink.PlayDescend();
                     break;
                 default:
                     return;
