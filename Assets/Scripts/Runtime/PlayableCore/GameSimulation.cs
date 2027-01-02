@@ -44,9 +44,15 @@ namespace StealEveryGem.PlayableCore
         {
             get
             {
-                ulong baseThreshold = 100UL + CaratIntervalGrowth(CurrentChamber) * LifetimeCaratsEarned;
+                decimal baseThreshold = 100m + (decimal)CaratIntervalGrowth(CurrentChamber) * LifetimeCaratsEarned;
                 long denominator = 10_000L + DiggingCaratBonusBasisPoints + Facets.CaratCadenceBonusBasisPoints;
-                return Math.Max(1UL, (ulong)(((decimal)baseThreshold * 10_000m) / denominator));
+                decimal scaled = (baseThreshold * 10_000m) / denominator;
+                if (scaled >= ulong.MaxValue)
+                {
+                    return ulong.MaxValue;
+                }
+
+                return Math.Max(1UL, (ulong)scaled);
             }
         }
 
@@ -106,7 +112,7 @@ namespace StealEveryGem.PlayableCore
                 throw new ArgumentOutOfRangeException(nameof(seconds));
             }
 
-            Tick(seconds * FixedTicksPerSecond);
+            Tick(checked(seconds * FixedTicksPerSecond));
         }
 
         public SaleReceipt FenceBag()
@@ -116,10 +122,10 @@ namespace StealEveryGem.PlayableCore
 
         public void AddDiggingCaratBonusBasisPoints(int additiveBasisPoints)
         {
-            DiggingCaratBonusBasisPoints = Math.Clamp(
-                DiggingCaratBonusBasisPoints + additiveBasisPoints,
-                0,
-                20_000);
+            DiggingCaratBonusBasisPoints = (int)Math.Clamp(
+                (long)DiggingCaratBonusBasisPoints + additiveBasisPoints,
+                0L,
+                20_000L);
         }
 
         public bool TrySpendCarats(ulong amount)
@@ -226,7 +232,9 @@ namespace StealEveryGem.PlayableCore
 
         private void TickOneFixedStep()
         {
-            ElapsedMicroseconds += FixedDeltaMicroseconds;
+            ElapsedMicroseconds = long.MaxValue - ElapsedMicroseconds < FixedDeltaMicroseconds
+                ? long.MaxValue
+                : ElapsedMicroseconds + FixedDeltaMicroseconds;
             if (!ToolActive)
             {
                 extractionAccumulatorMicroGemTicks = 0;
@@ -256,10 +264,13 @@ namespace StealEveryGem.PlayableCore
                 return 0;
             }
 
-            nextBurstUseMicroseconds[toolIndex] = ElapsedMicroseconds + GetToolRechargeMicroseconds(tool.Id);
+            long recharge = GetToolRechargeMicroseconds(tool.Id);
+            nextBurstUseMicroseconds[toolIndex] = long.MaxValue - ElapsedMicroseconds < recharge
+                ? long.MaxValue
+                : ElapsedMicroseconds + recharge;
             int hardnessBasisPoints = GetHardnessBasisPoints(tool, GemCatalog.Get(exposedType.Value));
-            long scaledBurstMicroGems = GetToolOutputMicroGems(tool.Id) * hardnessBasisPoints / 10_000L;
-            burstAccumulatorMicroGems[toolIndex] += scaledBurstMicroGems;
+            long scaledBurstMicroGems = checked(GetToolOutputMicroGems(tool.Id) * hardnessBasisPoints) / 10_000L;
+            burstAccumulatorMicroGems[toolIndex] = checked(burstAccumulatorMicroGems[toolIndex] + scaledBurstMicroGems);
             ulong wholeGems = (ulong)burstAccumulatorMicroGems[toolIndex] / (ulong)MicroGemsPerGem;
             if (wholeGems == 0UL)
             {
@@ -298,9 +309,9 @@ namespace StealEveryGem.PlayableCore
                 return 0;
             }
 
-            long effectiveRateMicroGemsPerSecond = GetToolOutputMicroGems(tool.Id)
-                * GetHardnessBasisPoints(tool, GemCatalog.Get(exposedType.Value)) / 10_000L;
-            extractionAccumulatorMicroGemTicks += effectiveRateMicroGemsPerSecond;
+            long effectiveRateMicroGemsPerSecond = checked(GetToolOutputMicroGems(tool.Id)
+                * GetHardnessBasisPoints(tool, GemCatalog.Get(exposedType.Value))) / 10_000L;
+            extractionAccumulatorMicroGemTicks = checked(extractionAccumulatorMicroGemTicks + effectiveRateMicroGemsPerSecond);
 
             ulong wholeMicroGems = (ulong)extractionAccumulatorMicroGemTicks / FixedTicksPerSecond;
             ulong wholeGems = wholeMicroGems / (ulong)MicroGemsPerGem;
@@ -324,6 +335,13 @@ namespace StealEveryGem.PlayableCore
         private ulong ExtractMaximum(ulong maximumGems)
         {
             ulong maximum = Math.Min(maximumGems, Economy.RemainingBagCapacity);
+            ulong available = Math.Min(maximum, Vault.Remaining(CurrentChamber));
+            if (available == 0)
+            {
+                return 0;
+            }
+
+            ulong nextLifetimeExtracted = checked(LifetimeExtractedGems + available);
             ulong extracted = Vault.ExtractInto(CurrentChamber, maximum, extractionBuffer);
             if (extracted == 0)
             {
@@ -336,17 +354,25 @@ namespace StealEveryGem.PlayableCore
                 throw new InvalidOperationException("Bag accepted a different count than the vault extraction transaction.");
             }
 
-            LifetimeExtractedGems += extracted;
+            LifetimeExtractedGems = extracted == available ? nextLifetimeExtracted : checked(LifetimeExtractedGems + extracted);
             AdvanceCaratProgress(extracted);
             return extracted;
         }
 
         private void AdvanceCaratProgress(ulong extracted)
         {
-            CaratProgressGems += extracted;
-            while (CaratProgressGems >= CurrentCaratThreshold)
+            CaratProgressGems = ulong.MaxValue - CaratProgressGems < extracted
+                ? ulong.MaxValue
+                : CaratProgressGems + extracted;
+            while (LifetimeCaratsEarned < ulong.MaxValue && CaratBalance < ulong.MaxValue)
             {
-                CaratProgressGems -= CurrentCaratThreshold;
+                ulong threshold = CurrentCaratThreshold;
+                if (CaratProgressGems < threshold)
+                {
+                    break;
+                }
+
+                CaratProgressGems -= threshold;
                 CaratBalance++;
                 LifetimeCaratsEarned++;
             }

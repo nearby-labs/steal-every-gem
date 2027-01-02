@@ -169,10 +169,10 @@ namespace StealEveryGem.PlayableCore
                 }
 
                 ulong accepted = Math.Min(offered, remainingCapacity);
-                BagCounts[type] += accepted;
+                BagCounts[type] = checked(BagCounts[type] + accepted);
                 gems[type] -= accepted;
                 remainingCapacity -= accepted;
-                acceptedTotal += accepted;
+                acceptedTotal = checked(acceptedTotal + accepted);
             }
 
             return acceptedTotal;
@@ -193,6 +193,7 @@ namespace StealEveryGem.PlayableCore
 
                 long unitPrice = GetUnitPriceCents(type);
                 long subtotal = checked((long)count * unitPrice);
+                _ = checked(FencedCounts[type] + count);
                 lines.Add(new SaleLine(type, count, unitPrice, subtotal));
                 totalCents = checked(totalCents + subtotal);
             }
@@ -203,7 +204,7 @@ namespace StealEveryGem.PlayableCore
             for (int i = 0; i < lines.Count; i++)
             {
                 SaleLine line = lines[i];
-                FencedCounts[line.Type] += line.Count;
+                FencedCounts[line.Type] = checked(FencedCounts[line.Type] + line.Count);
             }
 
             BagCounts.Clear();
@@ -220,23 +221,23 @@ namespace StealEveryGem.PlayableCore
 
         public void AddGemValueBasisPoints(GemTypeId type, int additiveBasisPoints)
         {
-            int updated = gemValueBasisPoints[(int)type] + additiveBasisPoints;
-            gemValueBasisPoints[(int)type] = Math.Clamp(updated, 0, 20_000);
+            long updated = (long)gemValueBasisPoints[(int)type] + additiveBasisPoints;
+            gemValueBasisPoints[(int)type] = (int)Math.Clamp(updated, 0L, 20_000L);
         }
 
         public void AddBagCapacityBasisPoints(int additiveBasisPoints)
         {
-            bagCapacityBasisPoints = Math.Clamp(bagCapacityBasisPoints + additiveBasisPoints, 10_000, 20_000);
+            bagCapacityBasisPoints = (int)Math.Clamp((long)bagCapacityBasisPoints + additiveBasisPoints, 10_000L, 20_000L);
         }
 
         public int GetGemValueBasisPoints(GemTypeId type)
         {
-            return Math.Clamp(gemValueBasisPoints[(int)type] + facets.GemValueBonusBasisPoints(type), 0, 20_000);
+            return (int)Math.Clamp((long)gemValueBasisPoints[(int)type] + facets.GemValueBonusBasisPoints(type), 0L, 20_000L);
         }
 
         public int GetBagCapacityBasisPoints()
         {
-            return bagCapacityBasisPoints + facets.BagCapacityBonusBasisPoints;
+            return checked(bagCapacityBasisPoints + facets.BagCapacityBonusBasisPoints);
         }
 
         public ulong FencedTotalForChamber(ChamberId chamber)
@@ -244,7 +245,7 @@ namespace StealEveryGem.PlayableCore
             ulong total = 0;
             foreach (GemDefinition layer in GemCatalog.GetChamber(chamber).Layers)
             {
-                total += FencedCounts[layer.Id];
+                total = checked(total + FencedCounts[layer.Id]);
             }
 
             return total;
