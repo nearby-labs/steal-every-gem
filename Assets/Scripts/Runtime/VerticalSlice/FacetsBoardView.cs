@@ -125,8 +125,9 @@ namespace StealEveryGem.VerticalSlice
                 {
                     if (ToScreen(SocketRect(stone, facet.IndexInStone)).Contains(point))
                     {
+                        bool wasFocused = ReferenceEquals(facet, _selection.Facet);
                         _selection.Focus(facet);
-                        return clicked ? FacetsBoardCommand.Cut : FacetsBoardCommand.None;
+                        return clicked && wasFocused ? FacetsBoardCommand.Cut : FacetsBoardCommand.None;
                     }
                 }
             }
