@@ -175,6 +175,12 @@ namespace StealEveryGem.VerticalSlice
                     return VerticalSliceUserSettingsData.CreateDefault();
                 }
 
+                if (parsed.Version != VerticalSliceUserSettingsData.CurrentVersion)
+                {
+                    error = $"Unsupported settings version {parsed.Version} (expected {VerticalSliceUserSettingsData.CurrentVersion}); restored defaults.";
+                    return VerticalSliceUserSettingsData.CreateDefault();
+                }
+
                 parsed.ValidateAndClamp();
                 loadedFromDisk = true;
                 return parsed;

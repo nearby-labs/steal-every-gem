@@ -135,6 +135,7 @@ namespace StealEveryGem.VerticalSlice
             }
 
             bool hasActiveStatus = !string.IsNullOrEmpty(_statusMessage) && context.CurrentTimeSeconds <= _statusExpiresAt;
+            string chamberLabel = FormatChamberShortLabel(simulation.CurrentChamber);
 
             return new VerticalSliceHudState
             {
@@ -143,7 +144,7 @@ namespace StealEveryGem.VerticalSlice
                 BagText = $"BAG     {FormatCount(simulation.Economy.BagTotal)} / {FormatCount(simulation.Economy.BagCapacity)}",
                 BagFillRatio = bagFill,
                 IsBagFull = simulation.Economy.IsBagFull,
-                VaultText = $"VAULT   {FormatCount(remaining)} LEFT  ({FormatCount(excavated)} TAKEN)",
+                VaultText = $"{chamberLabel}   {FormatCount(remaining)} LEFT  ({FormatCount(excavated)} TAKEN)",
                 CaratsText = $"CARATS  {FormatCount(simulation.CaratBalance)}  ·  NEXT IN {FormatCount(simulation.GemsUntilNextCarat)}",
                 ToolText = $"TOOL    {tool.DisplayName.ToUpperInvariant()}  ·  {toolMode}",
                 PromptText = prompt,
@@ -191,6 +192,17 @@ namespace StealEveryGem.VerticalSlice
             }
 
             return "$" + dollars.ToString("0.00", CultureInfo.InvariantCulture);
+        }
+
+        private static string FormatChamberShortLabel(PlayableChamberId chamberId)
+        {
+            return chamberId switch
+            {
+                PlayableChamberId.Vault => "VAULT",
+                PlayableChamberId.Strongroom => "STRONGROOM",
+                PlayableChamberId.Hoard => "HOARD",
+                _ => chamberId.ToString().ToUpperInvariant()
+            };
         }
 
         private static string FormatToolMode(GameSimulation simulation, ToolDefinition tool)

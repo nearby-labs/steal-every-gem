@@ -144,15 +144,7 @@ namespace StealEveryGem.VerticalSlice
 
         private void OnApplicationFocus(bool hasFocus)
         {
-            if (!hasFocus
-                && _shell != null
-                && _shell.IsGameplayActive
-                && !_facetsBoard.IsOpen
-                && _composition != null
-                && _composition.Settings.Current.AutoPauseOnFocusLoss)
-            {
-                _shell.Pause();
-            }
+            _shell?.HandleApplicationFocusChanged(hasFocus);
         }
 
         private void Update()
@@ -623,14 +615,28 @@ namespace StealEveryGem.VerticalSlice
 
         private static void LockCursor()
         {
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
+            if (Cursor.lockState != CursorLockMode.Locked)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+            }
+
+            if (Cursor.visible)
+            {
+                Cursor.visible = false;
+            }
         }
 
         private static void UnlockCursor()
         {
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            if (Cursor.lockState != CursorLockMode.None)
+            {
+                Cursor.lockState = CursorLockMode.None;
+            }
+
+            if (!Cursor.visible)
+            {
+                Cursor.visible = true;
+            }
         }
 
         private void UpdateDigTarget()
@@ -1193,6 +1199,7 @@ namespace StealEveryGem.VerticalSlice
                 GameSaveData saveData = JsonSerializer.Deserialize<GameSaveData>(json)
                     ?? throw new InvalidOperationException("Save data is empty.");
                 _simulation = SaveGameSerializer.Restore(saveData, SaveValidationMode.StrictProduction);
+                _facetsBoard.Close();
                 _composition.AttachSimulation(_simulation);
                 _toolUseBridge?.ResetUseState();
                 ConfigureGemFieldForChamber(_simulation.CurrentChamber);
@@ -1222,6 +1229,7 @@ namespace StealEveryGem.VerticalSlice
 
         private void StartNewGame()
         {
+            _facetsBoard.Close();
             _simulation = new GameSimulation();
             _composition.AttachSimulation(_simulation);
             _toolUseBridge?.ResetUseState();

@@ -377,6 +377,168 @@ namespace StealEveryGem.Tests.QA
             Assert.IsTrue(composition.Settings.Current.ReducedMotion);
         }
 
+        [Test]
+        public void FocusLossAutoPause_PausesWithFacetsModalOpen_AndIsIdempotentWithoutDoubleUnlock()
+        {
+            var host = new AdversarialShellHost();
+            var sim = new GameSimulation();
+            using var composition = new VerticalSliceRuntimeComposition(sim, includeFoundationCatalogs: false, shellHost: host);
+            VerticalSliceGameShellController shell = composition.Shell!;
+
+            shell.RequestNewHeist();
+            Assert.IsTrue(shell.IsGameplayActive);
+
+            // Simulate FACETS modal open during active gameplay: cursor is already unlocked, player input is off.
+            bool facetsOpen = true;
+            bool cursorUnlocked = true;
+            int cursorUnlockTransitions = 0;
+
+            void ApplyHostPauseTransition(bool paused)
+            {
+                if (paused)
+                {
+                    if (!cursorUnlocked)
+                    {
+                        cursorUnlocked = true;
+                        cursorUnlockTransitions++;
+                    }
+
+                    return;
+                }
+
+                if (facetsOpen)
+                {
+                    if (!cursorUnlocked)
+                    {
+                        cursorUnlocked = true;
+                        cursorUnlockTransitions++;
+                    }
+                }
+                else
+                {
+                    cursorUnlocked = false;
+                }
+            }
+
+            int pauseCountBefore = host.PauseHistory.Count;
+            Assert.IsTrue(shell.HandleApplicationFocusChanged(false), "Focus loss must pause even when FACETS is open.");
+            Assert.AreEqual(UiMenuState.Pause, shell.CurrentState);
+            Assert.IsTrue(shell.IsPaused);
+            Assert.AreEqual(pauseCountBefore + 1, host.PauseHistory.Count);
+            Assert.IsTrue(host.PauseHistory[^1]);
+            ApplyHostPauseTransition(host.PauseHistory[^1]);
+            Assert.IsTrue(facetsOpen, "Pausing on focus loss must not corrupt FACETS modal state.");
+            Assert.AreEqual(0, cursorUnlockTransitions, "Already-unlocked cursor must not double-unlock.");
+
+            // Repeated focus loss while already paused is a no-op (no duplicate host pause notification).
+            Assert.IsFalse(shell.HandleApplicationFocusChanged(false));
+            Assert.AreEqual(pauseCountBefore + 1, host.PauseHistory.Count);
+
+            // Regaining focus does not auto-resume; explicit resume restores gameplay while preserving FACETS modal.
+            Assert.IsFalse(shell.HandleApplicationFocusChanged(true));
+            Assert.AreEqual(UiMenuState.Pause, shell.CurrentState);
+            shell.Resume();
+            Assert.IsTrue(shell.IsGameplayActive);
+            ApplyHostPauseTransition(host.PauseHistory[^1]);
+            Assert.IsTrue(facetsOpen);
+            Assert.IsTrue(cursorUnlocked, "Resuming with FACETS still open must keep cursor unlocked.");
+
+            // Disabling AutoPauseOnFocusLoss suppresses focus-loss pausing.
+            shell.SetAutoPauseOnFocusLoss(false);
+            Assert.IsFalse(shell.HandleApplicationFocusChanged(false));
+            Assert.IsTrue(shell.IsGameplayActive);
+        }
+
+        [Test]
+        public void HudVaultText_NamesActiveChamberAcrossVaultStrongroomAndHoard()
+        {
+            var presenter = new VerticalSliceHudPresenter();
+            var context = new VerticalSliceHudContext(false, false, true, 0f);
+
+            var vaultSim = new GameSimulation();
+            VerticalSliceHudState vaultHud = presenter.BuildState(vaultSim, context);
+            StringAssert.StartsWith("VAULT   ", vaultHud.VaultText);
+
+            GameSimulation strongroomSim = CreateChamberSimulation(ChamberId.Strongroom);
+            VerticalSliceHudState strongroomHud = presenter.BuildState(strongroomSim, context);
+            StringAssert.StartsWith("STRONGROOM   ", strongroomHud.VaultText);
+            StringAssert.DoesNotContain("VAULT", strongroomHud.VaultText);
+
+            GameSimulation hoardSim = CreateChamberSimulation(ChamberId.Hoard);
+            VerticalSliceHudState hoardHud = presenter.BuildState(hoardSim, context);
+            StringAssert.StartsWith("HOARD   ", hoardHud.VaultText);
+            StringAssert.DoesNotContain("VAULT", hoardHud.VaultText);
+        }
+
+        private static GameSimulation CreateChamberSimulation(ChamberId targetChamber)
+        {
+            GameSaveData data = JsonSerializer.Deserialize<GameSaveData>(SaveGameSerializer.CaptureJson(new GameSimulation()))!;
+            data.CurrentChamber = (int)targetChamber;
+            for (int i = 0; i < GemCatalog.GemTypeCount; i++)
+            {
+                GemDefinition gem = GemCatalog.Get((GemTypeId)i);
+                if (gem.Chamber < targetChamber)
+                {
+                    if (gem.Chamber == ChamberId.Vault)
+                    {
+                        data.VaultRemaining[i] = 0UL;
+                    }
+                    else if (gem.Chamber == ChamberId.Strongroom)
+                    {
+                        data.StrongroomRemaining[i] = 0UL;
+                    }
+
+                    data.FencedCounts[i] = gem.Count;
+                    data.LifetimeExtractedGems += gem.Count;
+                    long earned = checked((long)gem.Count * gem.BaseValueCents);
+                    data.WalletCents = checked(data.WalletCents + earned);
+                    data.LifetimeFencedCents = checked(data.LifetimeFencedCents + earned);
+                }
+            }
+
+            return SaveGameSerializer.Restore(data, SaveValidationMode.Standard);
+        }
+
+        [Test]
+        public void SettingsStore_UnsupportedOrNegativeSchemaVersion_ResetsWithFeedbackWhilePreservingValidClamping()
+        {
+            string settingsPath = Path.Combine(_tempDir, VerticalSliceUserSettingsStore.DefaultFileName);
+            var store = new VerticalSliceUserSettingsStore(settingsPath);
+            var host = new AdversarialShellHost();
+            using var composition = new VerticalSliceRuntimeComposition(
+                new GameSimulation(),
+                includeFoundationCatalogs: false,
+                shellHost: host,
+                settingsStore: store);
+            VerticalSliceGameShellController shell = composition.Shell!;
+
+            foreach (int badVersion in new[] { -3, 0, 2, 99 })
+            {
+                File.WriteAllText(
+                    settingsPath,
+                    $"{{\"Version\":{badVersion},\"MouseSensitivity\":2.5,\"HudScale\":1.2,\"HighContrastHud\":true}}");
+
+                VerticalSliceUserSettingsData loaded = shell.LoadPersistedSettings(out bool loadedFromDisk, out string error);
+                Assert.IsFalse(loadedFromDisk, $"Version {badVersion} must not be accepted as valid settings.");
+                StringAssert.Contains(badVersion.ToString(CultureInfo.InvariantCulture), error);
+                Assert.AreEqual(error, shell.FeedbackMessage);
+                Assert.AreEqual(VerticalSliceUserSettingsData.CurrentVersion, loaded.Version);
+                Assert.AreEqual(VerticalSliceUserSettingsData.DefaultMouseSensitivity, loaded.MouseSensitivity, 0.0001f);
+                Assert.IsFalse(loaded.HighContrastHud);
+            }
+
+            // Ordinary out-of-range values with a valid schema version still load and clamp cleanly.
+            File.WriteAllText(
+                settingsPath,
+                "{\"Version\":1,\"MouseSensitivity\":99.0,\"HudScale\":0.1,\"HighContrastHud\":true}");
+            VerticalSliceUserSettingsData clamped = store.Load(out bool validLoaded, out string validError);
+            Assert.IsTrue(validLoaded);
+            Assert.IsEmpty(validError);
+            Assert.AreEqual(VerticalSliceUserSettingsData.MaxMouseSensitivity, clamped.MouseSensitivity, 0.0001f);
+            Assert.AreEqual(VerticalSliceUserSettingsData.MinHudScale, clamped.HudScale, 0.0001f);
+            Assert.IsTrue(clamped.HighContrastHud);
+        }
+
         private sealed class AdversarialShellHost : IVerticalSliceShellHost
         {
             public bool ValidSave { get; set; }

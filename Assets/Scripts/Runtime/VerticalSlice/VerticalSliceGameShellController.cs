@@ -173,7 +173,23 @@ namespace StealEveryGem.VerticalSlice
                 ? _settingsStore.Load(out loadedFromDisk, out error)
                 : VerticalSliceUserSettingsData.CreateDefault();
             ApplyUserSettingsData(data, persist: false);
+            if (!string.IsNullOrEmpty(error))
+            {
+                FeedbackMessage = error;
+            }
+
             return data;
+        }
+
+        public bool HandleApplicationFocusChanged(bool hasFocus)
+        {
+            if (hasFocus || !IsGameplayActive || !_settings.Current.AutoPauseOnFocusLoss)
+            {
+                return false;
+            }
+
+            Pause();
+            return IsPaused;
         }
 
         public VerticalSliceUserSettingsData CaptureCurrentUserSettings()
