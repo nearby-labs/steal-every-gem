@@ -303,6 +303,18 @@ namespace StealEveryGem.PlayableCore
                     $"Lifetime extracted gems ({simulation.LifetimeExtractedGems:N0}) does not match ledger extracted total ({totalExtracted:N0}).");
             }
 
+            if (simulation.LifetimeCaratsEarned > simulation.LifetimeExtractedGems)
+            {
+                throw new InvalidOperationException(
+                    $"Lifetime carats earned ({simulation.LifetimeCaratsEarned:N0}) cannot exceed lifetime extracted gems ({simulation.LifetimeExtractedGems:N0}).");
+            }
+
+            if (simulation.CaratProgressGems > simulation.LifetimeExtractedGems)
+            {
+                throw new InvalidOperationException(
+                    $"Carat progress gems ({simulation.CaratProgressGems:N0}) cannot exceed lifetime extracted gems ({simulation.LifetimeExtractedGems:N0}).");
+            }
+
             if (!simulation.Economy.OwnsTool(ToolId.BareHands))
             {
                 throw new InvalidOperationException("Strict save validation requires BareHands ownership.");

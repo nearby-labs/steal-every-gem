@@ -23,7 +23,7 @@ namespace StealEveryGem.PlayableCore
                 ulong total = 0;
                 for (int i = 0; i < counts.Length; i++)
                 {
-                    total += counts[i];
+                    total = checked(total + counts[i]);
                 }
 
                 return total;
@@ -39,11 +39,16 @@ namespace StealEveryGem.PlayableCore
 
         public void Add(GemTypeId type, ulong amount)
         {
-            counts[(int)type] += amount;
+            counts[(int)type] = checked(counts[(int)type] + amount);
         }
 
         public void Add(GemCountSet other)
         {
+            for (int i = 0; i < counts.Length; i++)
+            {
+                _ = checked(counts[i] + other.counts[i]);
+            }
+
             for (int i = 0; i < counts.Length; i++)
             {
                 counts[i] += other.counts[i];
