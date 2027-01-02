@@ -348,6 +348,16 @@ namespace StealEveryGem.World.SpikeGemRender
                     material.SetColor("_Color", visual.Color);
                 }
 
+                if (material.HasProperty("_DeepColor"))
+                {
+                    material.SetColor("_DeepColor", visual.DeepColor);
+                }
+
+                if (material.HasProperty("_FireColor"))
+                {
+                    material.SetColor("_FireColor", visual.FireColor);
+                }
+
                 if (material.HasProperty("_Smoothness"))
                 {
                     material.SetFloat("_Smoothness", visual.Smoothness);

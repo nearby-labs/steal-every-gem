@@ -20,6 +20,8 @@
 - `feature/core-playable-prototype` now contains a deterministic pure-C# economy/ledger oracle with exact 15-gem, 9-tool, 44-bag, 1M/10M/100M structure and 10/10 passing Unity EditMode tests. It is an independent correctness oracle, not the final service architecture.
 - `integration/core-foundation` merges the foundation contracts into current main, moves foundation tests into Unity-visible `Assets/Tests`, corrects first-pass data anchors from deep research, compiles in Unity 7000.0b2, and passes 20/20 Unity EditMode tests.
 
+- `feature/vault-presentation-v2` adds the procedural vault dressing (`VaultPresentation`, `VaultDressingGeometry`, `VaultSurfacePalette`). `SEG_ProceduralSimpleLit` now uses URP's Forward+ light loop; before this, station, pendant and skylight lights had no effect on it in the PC renderer. Hardware and software-renderer budgets live in `VaultPresentationProfile`. It was authored without a Unity license: Unity batch compile, EditMode/PlayMode runs and a player build are still required.
+
 ### Current priorities
 
 1. Use validated `integration/core-foundation` as the integration base, validate compile/tests/build, and repair contract issues immediately.

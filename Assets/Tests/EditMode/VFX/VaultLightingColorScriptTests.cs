@@ -1,6 +1,7 @@
 #nullable enable
 
 using NUnit.Framework;
+using StealEveryGem.Core.Bootstrap;
 using StealEveryGem.Data;
 using StealEveryGem.VFX;
 using UnityEngine;
@@ -43,6 +44,29 @@ namespace StealEveryGem.Tests.VFX
             Assert.AreNotEqual(first, other);
             Assert.GreaterOrEqual(first, 1.5f * 0.88f);
             Assert.LessOrEqual(first, 1.5f * 1.0f);
+        }
+
+        [Test]
+        public void LightingRig_CreatesNoLightsUntilAChamberIsConfigured()
+        {
+            int lightsBefore = Object.FindObjectsByType<Light>(FindObjectsSortMode.None).Length;
+            GemCatalog catalog = GemCatalog.CreateDefault();
+            using var runtime = new GameRuntime(new GameRuntimeOptions
+            {
+                RegisterDefaultSaveServices = false,
+                UseFileSaveStore = false
+            });
+            using var rig = new VaultLightingRig(catalog);
+            try
+            {
+                rig.Initialize(runtime.Context);
+
+                Assert.AreEqual(lightsBefore, Object.FindObjectsByType<Light>(FindObjectsSortMode.None).Length);
+            }
+            finally
+            {
+                Object.DestroyImmediate(catalog);
+            }
         }
     }
 }

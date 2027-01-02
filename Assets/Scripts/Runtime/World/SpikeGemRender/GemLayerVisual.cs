@@ -29,6 +29,20 @@ namespace StealEveryGem.World.SpikeGemRender
             Emission = Mathf.Clamp(emission, 0f, 2f);
         }
 
+        /// <summary>Saturated dark tone for facets turned away from the light.</summary>
+        public Color DeepColor => new Color(
+            0.45f * Color.r * Color.r + 0.02f,
+            0.45f * Color.g * Color.g + 0.02f,
+            0.45f * Color.b * Color.b + 0.02f,
+            Color.a);
+
+        /// <summary>Near-white flash color that still carries the gem's hue.</summary>
+        public Color FireColor => new Color(
+            Mathf.Lerp(Color.r, 1f, 0.5f),
+            Mathf.Lerp(Color.g, 1f, 0.5f),
+            Mathf.Lerp(Color.b, 1f, 0.5f),
+            Color.a);
+
         public static GemLayerVisual[] CreateVaultDefaults()
         {
             return new[]
