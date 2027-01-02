@@ -71,7 +71,7 @@ namespace StealEveryGem.PlayableCore
             }
         }
 
-        public ulong RemainingBagCapacity => BagCapacity - BagTotal;
+        public ulong RemainingBagCapacity => BagTotal >= BagCapacity ? 0UL : BagCapacity - BagTotal;
 
         public bool IsBagFull => BagTotal >= BagCapacity;
 
@@ -181,12 +181,20 @@ namespace StealEveryGem.PlayableCore
                 long subtotal = checked((long)count * unitPrice);
                 lines.Add(new SaleLine(type, count, unitPrice, subtotal));
                 totalCents = checked(totalCents + subtotal);
-                FencedCounts[type] += count;
+            }
+
+            long nextWalletCents = checked(WalletCents + totalCents);
+            long nextLifetimeFencedCents = checked(LifetimeFencedCents + totalCents);
+
+            for (int i = 0; i < lines.Count; i++)
+            {
+                SaleLine line = lines[i];
+                FencedCounts[line.Type] += line.Count;
             }
 
             BagCounts.Clear();
-            WalletCents = checked(WalletCents + totalCents);
-            LifetimeFencedCents = checked(LifetimeFencedCents + totalCents);
+            WalletCents = nextWalletCents;
+            LifetimeFencedCents = nextLifetimeFencedCents;
             return new SaleReceipt(lines, totalCents);
         }
 

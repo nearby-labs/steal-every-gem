@@ -116,9 +116,14 @@ namespace StealEveryGem.World.SpikeGemRender
 
         public bool HasAvailableGemsInCircle(Vector3 center, float radius)
         {
-            if (radius <= 0f)
+            if (!float.IsFinite(center.x) || !float.IsFinite(center.z))
             {
-                throw new ArgumentOutOfRangeException(nameof(radius), "Excavation radius must be positive.");
+                throw new ArgumentOutOfRangeException(nameof(center), "Excavation center must be finite.");
+            }
+
+            if (!float.IsFinite(radius) || radius <= 0f)
+            {
+                throw new ArgumentOutOfRangeException(nameof(radius), "Excavation radius must be finite and positive.");
             }
 
             if (_remainingCount == 0)
@@ -165,9 +170,14 @@ namespace StealEveryGem.World.SpikeGemRender
 
         public GemExcavationResult ExcavateCircle(Vector3 center, float radius, long requestedCount)
         {
-            if (radius <= 0f)
+            if (!float.IsFinite(center.x) || !float.IsFinite(center.z))
             {
-                throw new ArgumentOutOfRangeException(nameof(radius), "Excavation radius must be positive.");
+                throw new ArgumentOutOfRangeException(nameof(center), "Excavation center must be finite.");
+            }
+
+            if (!float.IsFinite(radius) || radius <= 0f)
+            {
+                throw new ArgumentOutOfRangeException(nameof(radius), "Excavation radius must be finite and positive.");
             }
 
             if (requestedCount < 0)
@@ -344,6 +354,21 @@ namespace StealEveryGem.World.SpikeGemRender
             }
 
             var readIndex = 0;
+            for (var chunkIndex = 0; chunkIndex < coords.Length; chunkIndex++)
+            {
+                GemDensityChunk chunk = _chunks[coords[chunkIndex]];
+                for (var cellIndex = 0; cellIndex < cellsPerChunk; cellIndex++)
+                {
+                    long remaining = counts[readIndex++];
+                    long initial = chunk.GetCell(cellIndex).InitialCount;
+                    if (remaining < 0 || remaining > initial)
+                    {
+                        throw new ArgumentOutOfRangeException(nameof(counts), "Cell remaining count must stay within its initial count.");
+                    }
+                }
+            }
+
+            readIndex = 0;
             long remainingTotal = 0L;
             for (var chunkIndex = 0; chunkIndex < coords.Length; chunkIndex++)
             {
