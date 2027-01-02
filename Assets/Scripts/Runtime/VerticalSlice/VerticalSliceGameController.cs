@@ -58,6 +58,7 @@ namespace StealEveryGem.VerticalSlice
         private float _statusMessageExpiresAt = -1f;
         private string _statusMessage = string.Empty;
         private bool _cursorUnlockRequested;
+        private float _newGameConfirmationExpiresAt = -1f;
         private bool _softwareRenderer;
         private int _guiScreenWidth;
         private int _guiScreenHeight;
@@ -548,7 +549,16 @@ namespace StealEveryGem.VerticalSlice
 
             if (WasKeyPressed(Key.F10))
             {
-                StartNewGame();
+                if (Time.unscaledTime <= _newGameConfirmationExpiresAt)
+                {
+                    _newGameConfirmationExpiresAt = -1f;
+                    StartNewGame();
+                }
+                else
+                {
+                    _newGameConfirmationExpiresAt = Time.unscaledTime + 4f;
+                    ShowStatus("Press F10 again to abandon this heist and delete its save.", 3.8f);
+                }
             }
 
             bool interactPressed = WasKeyPressed(Key.E);
