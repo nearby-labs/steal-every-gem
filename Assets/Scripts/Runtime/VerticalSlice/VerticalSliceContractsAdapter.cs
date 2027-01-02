@@ -211,9 +211,22 @@ namespace StealEveryGem.VerticalSlice
             _isInputAllowed = isInputAllowed ?? (() => true);
         }
 
-        public bool HasPendingClickBurst => _pendingClickBurst;
+        public bool HasPendingClickBurst => _pendingClickBurst && _isInputAllowed();
 
-        public bool IsHoldActive => _holdActive && _isInputAllowed();
+        public bool IsHoldActive
+        {
+            get
+            {
+                if (!_isInputAllowed())
+                {
+                    _holdActive = false;
+                    _pendingClickBurst = false;
+                    return false;
+                }
+
+                return _holdActive;
+            }
+        }
 
         public string LastEquippedToolId { get; private set; } = string.Empty;
 
@@ -296,6 +309,12 @@ namespace StealEveryGem.VerticalSlice
         {
             if (!_isInputAllowed())
             {
+                ResetUseState();
+                return;
+            }
+
+            if (!TryResolveActiveTool(toolId, ToolUseMode.Click))
+            {
                 return;
             }
 
@@ -307,6 +326,12 @@ namespace StealEveryGem.VerticalSlice
         {
             if (!_isInputAllowed())
             {
+                ResetUseState();
+                return;
+            }
+
+            if (!TryResolveActiveTool(toolId, ToolUseMode.Hold))
+            {
                 _holdActive = false;
                 return;
             }
@@ -316,12 +341,33 @@ namespace StealEveryGem.VerticalSlice
 
         public void OnToolUseHeld(string toolId)
         {
-            _holdActive = _isInputAllowed();
+            if (!_isInputAllowed() || !TryResolveActiveTool(toolId, ToolUseMode.Hold))
+            {
+                _holdActive = false;
+                return;
+            }
+
+            _holdActive = true;
         }
 
         public void OnToolUseStopped(string toolId)
         {
             _holdActive = false;
+        }
+
+        private bool TryResolveActiveTool(string? toolId, ToolUseMode expectedMode)
+        {
+            if (!VerticalSliceIdMap.TryParseSpikeToolId(toolId, out PlayableToolId playableTool))
+            {
+                return false;
+            }
+
+            if (playableTool != _toolbelt.ActivePlayableTool)
+            {
+                return false;
+            }
+
+            return EconomyCatalog.GetTool(playableTool).UseMode == expectedMode;
         }
 
         private void HandleToolEquipped(SpikeToolDefinition definition)

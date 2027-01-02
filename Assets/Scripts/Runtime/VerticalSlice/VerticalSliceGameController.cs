@@ -220,6 +220,17 @@ namespace StealEveryGem.VerticalSlice
 
         private void ConfigureGemFieldForChamber(ChamberId chamber)
         {
+            GemVisualPlanSettings visualPlan = GemVisualPlanSettings.CreateForMound(_softwareRenderer);
+            _gemRenderer.Configure(CreateDensitySettings(chamber), visualPlan, CreateGemLayerVisuals(chamber));
+            _gemRenderer.ConfigureMound(GemMoundSettings.CreateForPit(
+                _vaultLayout.PitHalfWidth,
+                _vaultLayout.PitHalfDepth,
+                VaultPitGeometry.GetShapeExponent(_vaultGenerator.ActiveDefinition.pitPlan),
+                _softwareRenderer));
+        }
+
+        internal static GemDensityFieldSettings CreateDensitySettings(ChamberId chamber)
+        {
             GemDensityFieldSettings density = GemDensityFieldSettings.CreateVaultSpike();
             density.ChunksX = 4;
             density.ChunksZ = 3;
@@ -245,14 +256,19 @@ namespace StealEveryGem.VerticalSlice
             };
             density.ExcavationDepthScale = 1.65f;
             density.LayerDepthStride = GemDensityMath.DefaultLayerDepthStride;
+            density.Center = new Vector2(0f, 0f);
+            return density;
+        }
 
-            GemVisualPlanSettings visualPlan = GemVisualPlanSettings.CreateForMound(_softwareRenderer);
-            _gemRenderer.Configure(density, visualPlan, CreateGemLayerVisuals(chamber));
-            _gemRenderer.ConfigureMound(GemMoundSettings.CreateForPit(
-                _vaultLayout.PitHalfWidth,
-                _vaultLayout.PitHalfDepth,
-                VaultPitGeometry.GetShapeExponent(_vaultGenerator.ActiveDefinition.pitPlan),
-                _softwareRenderer));
+        /// <summary>
+        /// Loads the saved cells into a scratch field, so an incompatible snapshot throws before the running heist changes.
+        /// </summary>
+        internal static void ValidateVisualCells(ChamberId chamber, long[]? visualCellRemaining)
+        {
+            if (visualCellRemaining != null && visualCellRemaining.Length > 0)
+            {
+                new GemDensityField(CreateDensitySettings(chamber)).RestoreRemainingCounts(visualCellRemaining);
+            }
         }
 
         internal static GemLayerVisual[] CreateGemLayerVisuals(ChamberId chamber)
@@ -714,8 +730,7 @@ namespace StealEveryGem.VerticalSlice
             }
 
             float radius = GetDigRadius();
-            long requested = (long)Math.Min(extracted, 10_000UL);
-            _gemRenderer.Excavate(_digTarget, radius, requested);
+            _gemRenderer.ExcavateExact(_digTarget, radius, extracted);
 
             if (_digParticles != null)
             {
@@ -1035,7 +1050,9 @@ namespace StealEveryGem.VerticalSlice
                 string json = File.ReadAllText(SaveFilePath);
                 GameSaveData saveData = JsonSerializer.Deserialize<GameSaveData>(json)
                     ?? throw new InvalidOperationException("Save data is empty.");
-                _simulation = SaveGameSerializer.Restore(saveData);
+                GameSimulation restored = SaveGameSerializer.Restore(saveData, SaveValidationMode.StrictProduction);
+                ValidateVisualCells(restored.CurrentChamber, saveData.VisualCellRemaining);
+                _simulation = restored;
                 _composition.AttachSimulation(_simulation);
                 _toolUseBridge?.ResetUseState();
                 ConfigureGemFieldForChamber(_simulation.CurrentChamber);
@@ -1167,34 +1184,22 @@ namespace StealEveryGem.VerticalSlice
             }
         }
 
-        private void RebuildVisualFieldForLoadedProgress(long[] visualCellRemaining)
+        private void RebuildVisualFieldForLoadedProgress(long[]? visualCellRemaining)
         {
             _gemRenderer.RebuildFromSettings();
-            bool restoredExactCells = false;
-            if (visualCellRemaining.Length > 0)
+            if (visualCellRemaining != null && visualCellRemaining.Length > 0)
             {
-                try
-                {
-                    _gemRenderer.DensityField.RestoreRemainingCounts(visualCellRemaining);
-                    restoredExactCells = true;
-                }
-                catch (Exception ex)
-                {
-                    Debug.LogWarning($"Exact visual gem-cell save data was incompatible and will be approximated: {ex.Message}");
-                }
-            }
-
-            if (restoredExactCells)
-            {
+                _gemRenderer.DensityField.RestoreRemainingCounts(visualCellRemaining);
                 _gemRenderer.MarkAllChunksDirty();
                 return;
             }
 
+            // Only saves without visual cells reach this point; their exact total is re-dug from the pit center.
             ChamberDefinition chamber = GemCatalog.GetChamber(_simulation.CurrentChamber);
             ulong extracted = chamber.TotalGems - _simulation.Vault.Remaining(_simulation.CurrentChamber);
-            if (extracted > 0)
+            if (extracted > 0UL)
             {
-                _gemRenderer.Excavate(Vector3.zero, 30f, (long)extracted);
+                _gemRenderer.ExcavateExact(Vector3.zero, 30f, extracted);
                 _gemRenderer.MarkAllChunksDirty();
             }
         }

@@ -145,6 +145,68 @@ namespace StealEveryGem.Tests.Vault
         [TestCase(ChamberId.Vault)]
         [TestCase(ChamberId.Strongroom)]
         [TestCase(ChamberId.Hoard)]
+        public void SpilloverAndSavedCells_ProduceTheSameMoundWithExactCounts(ChamberId chamber)
+        {
+            GemDensityFieldSettings settings = VerticalSliceGameController.CreateDensitySettings(chamber);
+            var field = new GemDensityField(settings);
+            GemMoundSurface surface = CreateSurface(field, true);
+            var center = new Vector3(3.8f, 0f, 1.9f);
+            long local = new GemDensityField(settings).ExcavateCircle(center, 0.85f, long.MaxValue).RemovedCount;
+            long request = local + settings.TotalVirtualGems / 10L;
+
+            GemExcavationResult result = field.ExcavateExact(center, 0.85f, (ulong)request);
+            Assert.AreEqual(request, result.RemovedCount);
+            long[] cells = field.CreateRemainingCountSnapshot();
+            surface.Refresh();
+            CollectionAssert.AreEqual(cells, field.CreateRemainingCountSnapshot());
+            Assert.AreEqual(settings.TotalVirtualGems - request, field.RemainingCount);
+            Assert.Less(SampleRichness(surface, center.x, center.z), 0.05f);
+
+            VerticalSliceGameController.ValidateVisualCells(chamber, cells);
+            var loaded = new GemDensityField(settings);
+            GemMoundSurface loadedSurface = CreateSurface(loaded, true);
+            loaded.RestoreRemainingCounts(cells);
+            loadedSurface.Refresh();
+            Assert.AreEqual(field.RemainingCount, loaded.RemainingCount);
+            CollectionAssert.AreEqual(surface.Vertices, loadedSurface.Vertices);
+            CollectionAssert.AreEqual(surface.EvenLayers, loadedSurface.EvenLayers);
+            CollectionAssert.AreEqual(surface.OddLayers, loadedSurface.OddLayers);
+        }
+
+        [Test]
+        public void RestoredFieldSnapshot_IsReadByAnExistingMound()
+        {
+            GemDensityField field = CreateField();
+            GemMoundSurface surface = CreateSurface(field, true);
+            var expected = (Vector3[])surface.Vertices.Clone();
+            GemDensityFieldSnapshot full = field.CreateSnapshot();
+            field.ExcavateExact(new Vector3(0f, 0f, 0f), 1.6f, 900_000_000UL);
+            surface.Refresh();
+            CollectionAssert.AreNotEqual(expected, surface.Vertices);
+            field.RestoreSnapshot(full);
+            surface.Refresh();
+            CollectionAssert.AreEqual(expected, surface.Vertices);
+        }
+
+        [Test]
+        public void VisualCells_IncompatibleSnapshotIsRejectedAndEmptyIsAllowed()
+        {
+            long[] cells = new GemDensityField(VerticalSliceGameController.CreateDensitySettings(ChamberId.Vault)).CreateRemainingCountSnapshot();
+            Assert.DoesNotThrow(() => VerticalSliceGameController.ValidateVisualCells(ChamberId.Vault, null));
+            Assert.DoesNotThrow(() => VerticalSliceGameController.ValidateVisualCells(ChamberId.Vault, new long[0]));
+            Assert.Throws<System.ArgumentException>(() => VerticalSliceGameController.ValidateVisualCells(ChamberId.Vault, new long[cells.Length - 1]));
+
+            // Same total in the wrong cells: the sum check alone would accept this.
+            int first = System.Array.FindIndex(cells, count => count > 0L);
+            int second = System.Array.FindIndex(cells, first + 1, count => count > 0L);
+            cells[first] -= 1L;
+            cells[second] += 1L;
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => VerticalSliceGameController.ValidateVisualCells(ChamberId.Vault, cells));
+        }
+
+        [TestCase(ChamberId.Vault)]
+        [TestCase(ChamberId.Strongroom)]
+        [TestCase(ChamberId.Hoard)]
         public void Colors_ComeFromTheChamberLayers(ChamberId chamber)
         {
             GemLayerVisual[] layers = VerticalSliceGameController.CreateGemLayerVisuals(chamber);

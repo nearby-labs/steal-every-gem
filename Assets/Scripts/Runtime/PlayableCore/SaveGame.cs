@@ -41,6 +41,12 @@ namespace StealEveryGem.PlayableCore
         public PlayerSaveTransform? PlayerTransform { get; set; }
     }
 
+    public enum SaveValidationMode
+    {
+        Standard = 0,
+        StrictProduction = 1,
+    }
+
     public static class SaveGameSerializer
     {
         private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
@@ -104,12 +110,22 @@ namespace StealEveryGem.PlayableCore
 
         public static GameSimulation RestoreJson(string json)
         {
+            return RestoreJson(json, SaveValidationMode.Standard);
+        }
+
+        public static GameSimulation RestoreJson(string json, SaveValidationMode validationMode)
+        {
             GameSaveData data = JsonSerializer.Deserialize<GameSaveData>(json)
                 ?? throw new InvalidOperationException("Save data is empty.");
-            return Restore(data);
+            return Restore(data, validationMode);
         }
 
         public static GameSimulation Restore(GameSaveData data)
+        {
+            return Restore(data, SaveValidationMode.Standard);
+        }
+
+        public static GameSimulation Restore(GameSaveData data, SaveValidationMode validationMode)
         {
             if (data == null)
             {
@@ -131,8 +147,10 @@ namespace StealEveryGem.PlayableCore
                 throw new InvalidOperationException($"Invalid tool id {data.EquippedTool}.");
             }
 
+            ValidatePlayerTransform(data.PlayerTransform);
             ValidateOptionalBurstArray(data.BurstAccumulatorMicroGems, nameof(data.BurstAccumulatorMicroGems));
             ValidateOptionalBurstArray(data.NextBurstUseMicroseconds, nameof(data.NextBurstUseMicroseconds));
+            ValidateBurstArrayValues(data, validationMode);
 
             var simulation = new GameSimulation();
             simulation.RestoreProgression(
@@ -159,8 +177,8 @@ namespace StealEveryGem.PlayableCore
             RestoreChamber(simulation, ChamberId.Vault, data.VaultRemaining);
             RestoreChamber(simulation, ChamberId.Strongroom, data.StrongroomRemaining);
             RestoreChamber(simulation, ChamberId.Hoard, data.HoardRemaining);
-            ValidateRestoredProgression(simulation);
-            ValidateVisualSnapshotMetadata(data);
+            ValidateRestoredProgression(simulation, validationMode);
+            ValidateVisualSnapshotMetadata(data, simulation, validationMode);
             return simulation;
         }
 
@@ -194,7 +212,7 @@ namespace StealEveryGem.PlayableCore
             }
         }
 
-        private static void ValidateRestoredProgression(GameSimulation simulation)
+        private static void ValidateRestoredProgression(GameSimulation simulation, SaveValidationMode validationMode)
         {
             if (simulation.Economy.BagTotal > simulation.Economy.BagCapacity)
             {
@@ -202,6 +220,7 @@ namespace StealEveryGem.PlayableCore
                     $"Bag carries {simulation.Economy.BagTotal:N0} gems, above its {simulation.Economy.BagCapacity:N0} capacity.");
             }
 
+            ulong totalExtracted = 0UL;
             foreach (GemDefinition gem in GemCatalog.All)
             {
                 ulong remaining = simulation.Vault.Remaining(gem.Chamber, gem.Id);
@@ -228,6 +247,8 @@ namespace StealEveryGem.PlayableCore
                     throw new InvalidOperationException(
                         $"Unreached chamber {gem.Chamber} cannot already have extracted or fenced {gem.Id} gems.");
                 }
+
+                totalExtracted = checked(totalExtracted + (gem.Count - remaining));
             }
 
             for (ChamberId chamber = ChamberId.Vault; chamber < simulation.CurrentChamber; chamber++)
@@ -245,9 +266,156 @@ namespace StealEveryGem.PlayableCore
                     }
                 }
             }
+
+            if (validationMode == SaveValidationMode.StrictProduction)
+            {
+                ValidateStrictProductionInvariants(simulation, totalExtracted);
+            }
         }
 
-        private static void ValidateVisualSnapshotMetadata(GameSaveData data)
+        private static void ValidateStrictProductionInvariants(GameSimulation simulation, ulong totalExtracted)
+        {
+            if (simulation.Economy.WalletCents > simulation.Economy.LifetimeFencedCents)
+            {
+                throw new InvalidOperationException(
+                    $"Wallet balance ({simulation.Economy.WalletCents:N0}c) exceeds lifetime fenced earnings ({simulation.Economy.LifetimeFencedCents:N0}c).");
+            }
+
+            ulong totalCaratsAccounted;
+            try
+            {
+                totalCaratsAccounted = checked(simulation.CaratBalance + simulation.Facets.CaratsSpent);
+            }
+            catch (OverflowException)
+            {
+                throw new InvalidOperationException("Carat balance plus spent carats overflowed.");
+            }
+
+            if (totalCaratsAccounted > simulation.LifetimeCaratsEarned)
+            {
+                throw new InvalidOperationException(
+                    $"Carat balance ({simulation.CaratBalance:N0}) + spent ({simulation.Facets.CaratsSpent:N0}) exceeds lifetime carats earned ({simulation.LifetimeCaratsEarned:N0}).");
+            }
+
+            if (simulation.LifetimeExtractedGems != totalExtracted)
+            {
+                throw new InvalidOperationException(
+                    $"Lifetime extracted gems ({simulation.LifetimeExtractedGems:N0}) does not match ledger extracted total ({totalExtracted:N0}).");
+            }
+
+            if (!simulation.Economy.OwnsTool(ToolId.BareHands))
+            {
+                throw new InvalidOperationException("Strict save validation requires BareHands ownership.");
+            }
+
+            for (int i = 0; i < EconomyCatalog.ToolCount; i++)
+            {
+                var toolId = (ToolId)i;
+                if (!simulation.Economy.OwnsTool(toolId))
+                {
+                    continue;
+                }
+
+                if (i > 0 && !simulation.Economy.OwnsTool((ToolId)(i - 1)))
+                {
+                    throw new InvalidOperationException($"Tool {toolId} cannot be owned without prerequisite tool {(ToolId)(i - 1)}.");
+                }
+
+                ToolDefinition definition = EconomyCatalog.GetTool(toolId);
+                if (definition.UnlockChamber > simulation.CurrentChamber)
+                {
+                    throw new InvalidOperationException($"Tool {toolId} requires {definition.UnlockChamber} and cannot be owned in {simulation.CurrentChamber}.");
+                }
+            }
+        }
+
+        private static void ValidatePlayerTransform(PlayerSaveTransform? transform)
+        {
+            if (transform == null)
+            {
+                return;
+            }
+
+            if (!float.IsFinite(transform.X)
+                || !float.IsFinite(transform.Y)
+                || !float.IsFinite(transform.Z)
+                || !float.IsFinite(transform.YawDegrees)
+                || !float.IsFinite(transform.PitchDegrees))
+            {
+                throw new InvalidOperationException("Player transform contains non-finite coordinates.");
+            }
+        }
+
+        private static void ValidateBurstArrayValues(GameSaveData data, SaveValidationMode validationMode)
+        {
+            if (data.BurstAccumulatorMicroGems is { Length: > 0 })
+            {
+                for (int i = 0; i < data.BurstAccumulatorMicroGems.Length; i++)
+                {
+                    long acc = data.BurstAccumulatorMicroGems[i];
+                    if (acc >= GameSimulation.MicroGemsPerGem)
+                    {
+                        throw new InvalidOperationException(
+                            $"Burst accumulator for {(ToolId)i} ({acc}) must be strictly less than {GameSimulation.MicroGemsPerGem}.");
+                    }
+
+                    if (validationMode == SaveValidationMode.StrictProduction)
+                    {
+                        if (acc < 0L)
+                        {
+                            throw new InvalidOperationException($"Burst accumulator for {(ToolId)i} cannot be negative.");
+                        }
+
+                        if (EconomyCatalog.GetTool((ToolId)i).UseMode != ToolUseMode.Click && acc != 0L)
+                        {
+                            throw new InvalidOperationException($"Hold tool {(ToolId)i} cannot have a non-zero burst accumulator.");
+                        }
+                    }
+                }
+            }
+
+            if (data.NextBurstUseMicroseconds is { Length: > 0 } && validationMode == SaveValidationMode.StrictProduction)
+            {
+                for (int i = 0; i < data.NextBurstUseMicroseconds.Length; i++)
+                {
+                    long nextUse = data.NextBurstUseMicroseconds[i];
+                    if (nextUse < 0L)
+                    {
+                        throw new InvalidOperationException($"Next burst cooldown for {(ToolId)i} cannot be negative.");
+                    }
+
+                    ToolDefinition tool = EconomyCatalog.GetTool((ToolId)i);
+                    if (tool.UseMode != ToolUseMode.Click)
+                    {
+                        if (nextUse != 0L)
+                        {
+                            throw new InvalidOperationException($"Hold tool {(ToolId)i} cannot have a click cooldown.");
+                        }
+
+                        continue;
+                    }
+
+                    long maxRecharge = (long)(tool.InteractionSeconds * GameSimulation.MicrosecondsPerSecond);
+                    long maxAllowedNextUse;
+                    try
+                    {
+                        maxAllowedNextUse = checked(data.ElapsedMicroseconds + maxRecharge);
+                    }
+                    catch (OverflowException)
+                    {
+                        throw new InvalidOperationException("Elapsed time plus tool recharge overflowed.");
+                    }
+
+                    if (nextUse > maxAllowedNextUse)
+                    {
+                        throw new InvalidOperationException(
+                            $"Next burst cooldown for {(ToolId)i} ({nextUse}) exceeds elapsed time plus maximum recharge ({maxAllowedNextUse}).");
+                    }
+                }
+            }
+        }
+
+        private static void ValidateVisualSnapshotMetadata(GameSaveData data, GameSimulation simulation, SaveValidationMode validationMode)
         {
             if (data.VisualCellRemaining == null || data.VisualCellRemaining.Length == 0)
             {
@@ -299,6 +467,16 @@ namespace StealEveryGem.PlayableCore
                 if (visualSum > expectedTotal)
                 {
                     throw new InvalidOperationException("Visual-cell state exceeds the chamber gem population.");
+                }
+            }
+
+            if (validationMode == SaveValidationMode.StrictProduction)
+            {
+                ulong authoritativeRemaining = simulation.Vault.Remaining(currentChamber);
+                if (visualSum != authoritativeRemaining)
+                {
+                    throw new InvalidOperationException(
+                        $"Visual-cell remaining total ({visualSum:N0}) does not match authoritative {currentChamber} ledger remaining ({authoritativeRemaining:N0}).");
                 }
             }
         }

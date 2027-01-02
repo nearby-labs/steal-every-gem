@@ -40,10 +40,7 @@ namespace StealEveryGem.World.SpikeGemRender
             _cellsX = field.Settings.ChunksX * _side;
             _cellsZ = field.Settings.ChunksZ * _side;
             _chunks = new GemDensityChunk[field.Settings.ChunksX * field.Settings.ChunksZ];
-            for (var i = 0; i < _chunks.Length; i++)
-            {
-                field.TryGetChunk(new GemChunkCoord(i % field.Settings.ChunksX, i / field.Settings.ChunksX), out _chunks[i]);
-            }
+            ResolveChunks();
 
             _layerColors = new Color[field.Settings.LayerCount];
             for (var i = 0; i < _layerColors.Length; i++)
@@ -73,6 +70,7 @@ namespace StealEveryGem.World.SpikeGemRender
         /// <summary>Re-reads the density field. Topology never changes, so callers can reuse their buffers.</summary>
         public void Refresh()
         {
+            ResolveChunks();
             ReadCells();
             for (var z = 0; z <= _cellsZ; z++)
             {
@@ -130,6 +128,15 @@ namespace StealEveryGem.World.SpikeGemRender
                 var lift = gem.Position.y - ReadHeight(cellX, cellZ);
                 var position = new Vector3(gem.Position.x, SampleHeight(gem.Position.x, gem.Position.z) + lift, gem.Position.z);
                 instances[i] = new GemInstanceTransform(position, gem.Rotation, gem.Scale, gem.LayerIndex, gem.CellIndex, gem.SlotIndex);
+            }
+        }
+
+        // Restoring a field snapshot replaces its chunk objects, so they are looked up again on every refresh.
+        private void ResolveChunks()
+        {
+            for (var i = 0; i < _chunks.Length; i++)
+            {
+                _field.TryGetChunk(new GemChunkCoord(i % _field.Settings.ChunksX, i / _field.Settings.ChunksX), out _chunks[i]);
             }
         }
 
