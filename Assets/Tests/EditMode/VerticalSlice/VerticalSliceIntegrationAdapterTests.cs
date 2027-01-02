@@ -235,8 +235,9 @@ namespace StealEveryGem.Tests.VerticalSlice
             VerticalSliceHudState marketState = composition.HudPresenter.BuildState(
                 simulation,
                 new VerticalSliceHudContext(nearFence: false, nearMarket: true, digTargetValid: false, currentTimeSeconds: 2f));
-            Assert.IsTrue(marketState.PromptText.Contains("E BUY BUCKET"));
-            Assert.IsTrue(marketState.PromptText.Contains("R BUY POUCH"));
+            Assert.IsTrue(marketState.PromptText.Contains("OPEN BLACK MARKET"));
+            Assert.IsTrue(marketState.PromptText.Contains("BUCKET"));
+            Assert.IsTrue(marketState.PromptText.Contains("POUCH"));
 
             // Status message expires after duration; while bag is still full, prompt stays on fencing.
             VerticalSliceHudState expired = composition.HudPresenter.BuildState(

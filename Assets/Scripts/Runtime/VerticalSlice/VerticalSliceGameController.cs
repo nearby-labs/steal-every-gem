@@ -52,6 +52,9 @@ namespace StealEveryGem.VerticalSlice
         private SpikeGemRenderController _gemRenderer = null!;
         private VerticalSliceAudio _audio = null!;
         private readonly FacetsBoardView _facetsBoard = new FacetsBoardView();
+        private readonly VerticalSliceMarketView _marketView = new VerticalSliceMarketView();
+        private readonly VerticalSliceFenceLedgerView _fenceLedgerView = new VerticalSliceFenceLedgerView();
+        private bool IsGameplayOverlayOpen => _facetsBoard.IsOpen || _marketView.IsOpen;
         private ParticleSystem _digParticles = null!;
         private GameObject? _hatchDoor;
 
@@ -147,7 +150,7 @@ namespace StealEveryGem.VerticalSlice
             if (!hasFocus
                 && _shell != null
                 && _shell.IsGameplayActive
-                && !_facetsBoard.IsOpen
+                && !IsGameplayOverlayOpen
                 && _composition != null
                 && _composition.Settings.Current.AutoPauseOnFocusLoss)
             {
@@ -172,10 +175,14 @@ namespace StealEveryGem.VerticalSlice
                 return;
             }
 
-            bool facetsWasOpen = _facetsBoard.IsOpen;
-            if (facetsWasOpen)
+            bool overlayWasOpen = IsGameplayOverlayOpen;
+            if (_facetsBoard.IsOpen)
             {
                 UpdateFacetsBoard();
+            }
+            else if (_marketView.IsOpen)
+            {
+                UpdateMarketOverlay();
             }
             else
             {
@@ -190,7 +197,7 @@ namespace StealEveryGem.VerticalSlice
 
             UpdateDigTarget();
             AdvanceSimulation(Time.deltaTime);
-            if (!facetsWasOpen)
+            if (!overlayWasOpen)
             {
                 HandleContextActions();
             }
@@ -351,7 +358,7 @@ namespace StealEveryGem.VerticalSlice
 
             _toolUseBridge = new VerticalSliceToolUseBridge(
                 _composition.Toolbelt,
-                () => _shell != null && _shell.IsGameplayActive && Cursor.lockState == CursorLockMode.Locked && !_facetsBoard.IsOpen);
+                () => _shell != null && _shell.IsGameplayActive && Cursor.lockState == CursorLockMode.Locked && !IsGameplayOverlayOpen);
             _toolUseBridge.Bind(_player.ToolHotbar);
         }
 
@@ -830,7 +837,8 @@ namespace StealEveryGem.VerticalSlice
 
             if (interactPressed)
             {
-                TryPurchaseNextTool();
+                OpenMarketOverlay();
+                return;
             }
 
             if (bagPurchasePressed)
@@ -913,8 +921,117 @@ namespace StealEveryGem.VerticalSlice
             }
         }
 
+        private void OpenMarketOverlay()
+        {
+            _facetsBoard.Close();
+            _marketView.Open(_simulation);
+            _toolUseBridge?.ResetUseState();
+            _simulation.SetToolActive(false);
+            _digging = false;
+            _player.InputEnabled = false;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        private void CloseMarketOverlay()
+        {
+            _marketView.Close();
+            _player.InputEnabled = true;
+            _cursorUnlockRequested = false;
+            LockCursor();
+        }
+
+        private void UpdateMarketOverlay()
+        {
+            BlackMarketViewModel model = VerticalSliceMarketPresenter.BuildMarket(_simulation);
+            switch (_marketView.ReadInput(model))
+            {
+                case MarketOverlayCommand.Close:
+                    CloseMarketOverlay();
+                    break;
+                case MarketOverlayCommand.Purchase:
+                    TryPurchaseSelectedMarketOffer(model);
+                    break;
+            }
+        }
+
+        private void TryPurchaseSelectedMarketOffer(BlackMarketViewModel model)
+        {
+            BlackMarketOfferViewModel? selected = _marketView.GetSelectedOffer(model);
+            if (selected == null)
+            {
+                return;
+            }
+
+            if (selected.Category == BlackMarketCategory.Tools && selected.ToolId.HasValue)
+            {
+                PlayableToolId tool = selected.ToolId.Value;
+                ToolDefinition definition = EconomyCatalog.GetTool(tool);
+                if (_simulation.Economy.OwnsTool(tool))
+                {
+                    _marketView.ShowFeedback($"{definition.DisplayName} is already owned.", 2.2f);
+                    return;
+                }
+
+                if (_simulation.CurrentChamber < definition.UnlockChamber)
+                {
+                    _marketView.ShowFeedback($"{definition.DisplayName} unlocks in {GemCatalog.GetChamber(definition.UnlockChamber).DisplayName}.", 2.8f);
+                    _composition.NotifyDenied();
+                    return;
+                }
+
+                if (!_simulation.Economy.TryPurchaseTool(tool))
+                {
+                    string reason = selected.State == BlackMarketOfferState.LockedPrerequisite
+                        ? selected.StateLabel
+                        : $"Need {VerticalSliceHudPresenter.FormatMoney(definition.PriceCents)} for {definition.DisplayName}.";
+                    _marketView.ShowFeedback(reason, 2.8f);
+                    _composition.NotifyDenied();
+                    return;
+                }
+
+                _player.ToolHotbar.GrantTool(HotbarIds[(int)tool], true);
+                _marketView.ShowFeedback($"{definition.DisplayName} acquired and equipped.", 2.8f);
+                ShowStatus($"{definition.DisplayName} acquired.", 2.8f);
+                _composition.NotifyPurchase("tool:" + tool, definition.PriceCents);
+                SaveGame(false);
+                return;
+            }
+
+            if (selected.Category == BlackMarketCategory.Bags)
+            {
+                int targetIndex = selected.CatalogIndex;
+                if (targetIndex <= _simulation.Economy.BagIndex)
+                {
+                    _marketView.ShowFeedback($"{selected.DisplayName} is already owned.", 2.2f);
+                    return;
+                }
+
+                if (targetIndex != _simulation.Economy.BagIndex + 1)
+                {
+                    _marketView.ShowFeedback(selected.StateLabel, 2.8f);
+                    _composition.NotifyDenied();
+                    return;
+                }
+
+                BagDefinition nextBag = EconomyCatalog.GetBag(targetIndex);
+                if (!_simulation.Economy.TryPurchaseNextBag())
+                {
+                    _marketView.ShowFeedback($"Need {VerticalSliceHudPresenter.FormatMoney(nextBag.PriceCents)} for {nextBag.DisplayName}.", 2.8f);
+                    _composition.NotifyDenied();
+                    return;
+                }
+
+                _marketView.ShowFeedback($"{nextBag.DisplayName} acquired ({VerticalSliceHudPresenter.FormatCount(_simulation.Economy.BagCapacity)} capacity).", 2.8f);
+                ShowStatus($"{nextBag.DisplayName} — {VerticalSliceHudPresenter.FormatCount(_simulation.Economy.BagCapacity)} gems.", 2.8f);
+                _composition.NotifyPurchase("bag:" + targetIndex, nextBag.PriceCents);
+                SaveGame(false);
+            }
+        }
+
         private void OpenFacetsBoard()
         {
+            _marketView.Close();
             _facetsBoard.Open();
             _toolUseBridge?.ResetUseState();
             _player.InputEnabled = false;
@@ -977,7 +1094,11 @@ namespace StealEveryGem.VerticalSlice
                 fencedGemCount += line.Count;
             }
 
-            ShowStatus($"Fenced {VerticalSliceHudPresenter.FormatMoney(receipt.TotalCents)}", 3.2f);
+            ShowStatus($"Fenced {VerticalSliceMarketPresenter.FormatExactMoney(receipt.TotalCents)}", 3.2f);
+            _fenceLedgerView.Show(VerticalSliceMarketPresenter.BuildFenceReceipt(
+                receipt,
+                _simulation.Economy.WalletCents,
+                Time.unscaledTime + 7.5f));
             bool hatchOpened = _simulation.CurrentChamber == ChamberId.Hoard
                 ? IsHeistComplete()
                 : _simulation.IsHatchOpen(_simulation.CurrentChamber);
@@ -1051,6 +1172,9 @@ namespace StealEveryGem.VerticalSlice
         {
             if (TryLoadGame(true))
             {
+                _facetsBoard.Close();
+                _marketView.Close();
+                _fenceLedgerView.Clear();
                 errorMessage = string.Empty;
                 return true;
             }
@@ -1062,6 +1186,9 @@ namespace StealEveryGem.VerticalSlice
         bool IVerticalSliceShellHost.TryStartNewHeist(out string errorMessage)
         {
             StartNewGame();
+            _facetsBoard.Close();
+            _marketView.Close();
+            _fenceLedgerView.Clear();
             ShowStatus("The vault is open. Fill your pockets.", 4f);
             errorMessage = string.Empty;
             return true;
@@ -1104,10 +1231,10 @@ namespace StealEveryGem.VerticalSlice
             _cursorUnlockRequested = false;
             if (_player != null)
             {
-                _player.InputEnabled = !_facetsBoard.IsOpen;
+                _player.InputEnabled = !IsGameplayOverlayOpen;
             }
 
-            if (_facetsBoard.IsOpen)
+            if (IsGameplayOverlayOpen)
             {
                 UnlockCursor();
             }
@@ -1405,6 +1532,17 @@ namespace StealEveryGem.VerticalSlice
                 return;
             }
 
+            if (_marketView.IsOpen)
+            {
+                if (Event.current.type == EventType.Repaint)
+                {
+                    BlackMarketViewModel marketModel = VerticalSliceMarketPresenter.BuildMarket(_simulation);
+                    _marketView.Draw(marketModel, _highContrastHud);
+                }
+
+                return;
+            }
+
             bool nearFence = _player != null && IsNear(_vaultLayout.FencePosition, 2.35f);
             bool nearMarket = _player != null && IsNear(_vaultLayout.MarketPosition + new Vector3(-1.1f, 0f, 0f), 3.4f);
             bool nearFacets = _player != null && IsNearFacets();
@@ -1414,6 +1552,7 @@ namespace StealEveryGem.VerticalSlice
                 new VerticalSliceHudContext(nearFence, nearMarket, _digTargetValid, Time.unscaledTime, nearFacets, nearHatch));
 
             DrawHud(state);
+            _fenceLedgerView.Draw(GetUiScale(), _highContrastHud);
             DrawCrosshair(state);
             DrawPrompt(state);
             DrawStatusMessage(state);
@@ -1540,8 +1679,8 @@ namespace StealEveryGem.VerticalSlice
             float scale = GetUiScale();
             float width = Mathf.Min(Screen.width * 0.72f, 580f * scale);
             float height = (prompt.IndexOf('\n') >= 0 ? 56f : 34f) * scale;
-            // Positioned clear above the player hands and below the crosshair.
-            Rect rect = new Rect((Screen.width - width) * 0.5f, Screen.height * 0.71f, width, height);
+            // Positioned below the crosshair and well above the player gloves, red floor trim, and watermark.
+            Rect rect = new Rect((Screen.width - width) * 0.5f, Screen.height * 0.62f, width, height);
             Color promptPanelColor = _highContrastHud
                 ? new Color(0f, 0f, 0f, 0.94f)
                 : new Color(0.010f, 0.018f, 0.026f, 0.84f);
@@ -1602,8 +1741,10 @@ namespace StealEveryGem.VerticalSlice
 
         private static void DrawBar(Rect rect, float fill, Color color)
         {
-            DrawSolid(rect, new Color(0.01f, 0.018f, 0.025f, 0.9f));
-            DrawSolid(new Rect(rect.x + 1f, rect.y + 1f, Mathf.Max(0f, rect.width - 2f) * Mathf.Clamp01(fill), rect.height - 2f), color);
+            DrawSolid(rect, new Color(0.42f, 0.58f, 0.70f, 0.80f));
+            Rect inner = new Rect(rect.x + 1f, rect.y + 1f, Mathf.Max(0f, rect.width - 2f), Mathf.Max(1f, rect.height - 2f));
+            DrawSolid(inner, new Color(0.08f, 0.13f, 0.19f, 0.96f));
+            DrawSolid(new Rect(inner.x, inner.y, inner.width * Mathf.Clamp01(fill), inner.height), color);
         }
 
         internal static void DrawSolid(Rect rect, Color color)

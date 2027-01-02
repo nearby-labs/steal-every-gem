@@ -219,14 +219,14 @@ namespace StealEveryGem.VerticalSlice
 
             if (context.NearMarket)
             {
-                string toolText = "ALL TOOLS OWNED";
+                string toolText = "E — OPEN BLACK MARKET (ALL TOOLS OWNED)";
                 int nextToolIndex = FindNextUnownedToolIndex(simulation);
                 if (nextToolIndex >= 0)
                 {
                     ToolDefinition nextTool = EconomyCatalog.GetTool((PlayableToolId)nextToolIndex);
                     toolText = simulation.CurrentChamber < nextTool.UnlockChamber
-                        ? $"{nextTool.DisplayName.ToUpperInvariant()} UNLOCKS IN {GemCatalog.GetChamber(nextTool.UnlockChamber).DisplayName.ToUpperInvariant()}"
-                        : $"E BUY {nextTool.DisplayName.ToUpperInvariant()} {FormatMoney(nextTool.PriceCents)}";
+                        ? $"E — OPEN BLACK MARKET ({nextTool.DisplayName.ToUpperInvariant()} IN {GemCatalog.GetChamber(nextTool.UnlockChamber).DisplayName.ToUpperInvariant()})"
+                        : $"E — OPEN BLACK MARKET (NEXT: {nextTool.DisplayName.ToUpperInvariant()} {FormatMoney(nextTool.PriceCents)})";
                 }
 
                 string bagText = "MAX BAG";
@@ -234,7 +234,7 @@ namespace StealEveryGem.VerticalSlice
                 if (nextBagIndex < EconomyCatalog.BagCount)
                 {
                     BagDefinition nextBag = EconomyCatalog.GetBag(nextBagIndex);
-                    bagText = $"R BUY {nextBag.DisplayName.ToUpperInvariant()} {FormatMoney(nextBag.PriceCents)}";
+                    bagText = $"R — QUICK-BUY {nextBag.DisplayName.ToUpperInvariant()} {FormatMoney(nextBag.PriceCents)}";
                 }
 
                 return toolText + "\n" + bagText;
