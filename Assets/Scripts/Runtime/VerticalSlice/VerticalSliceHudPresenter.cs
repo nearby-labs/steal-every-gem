@@ -247,10 +247,10 @@ namespace StealEveryGem.VerticalSlice
                 if (simulation.IsHatchOpen(simulation.CurrentChamber))
                 {
                     ChamberDefinition nextChamber = GemCatalog.GetChamber((PlayableChamberId)((int)simulation.CurrentChamber + 1));
-                    return $"E — DESCEND INTO {nextChamber.DisplayName.ToUpperInvariant()}";
+                    return $"E — USE ROPE: DESCEND INTO {nextChamber.DisplayName.ToUpperInvariant()}";
                 }
 
-                return $"HATCH SEALED — {simulation.Vault.Remaining(simulation.CurrentChamber):N0} GEMS REMAIN";
+                return $"DESCENT ROPE — HATCH SEALED, {UnfencedGemsInCurrentChamber(simulation):N0} GEMS REMAIN";
             }
 
             if (simulation.Economy.IsBagFull)
@@ -266,6 +266,20 @@ namespace StealEveryGem.VerticalSlice
             }
 
             return "AIM INTO THE GEM PIT";
+        }
+
+        public static ulong UnfencedGemsInCurrentChamber(GameSimulation simulation)
+        {
+            ChamberDefinition chamber = GemCatalog.GetChamber(simulation.CurrentChamber);
+            ulong fenced = simulation.Economy.FencedTotalForChamber(simulation.CurrentChamber);
+            return fenced >= chamber.TotalGems ? 0UL : chamber.TotalGems - fenced;
+        }
+
+        public static bool IsHeistComplete(GameSimulation simulation)
+        {
+            return simulation.Economy.IsChamberFenced(PlayableChamberId.Vault)
+                && simulation.Economy.IsChamberFenced(PlayableChamberId.Strongroom)
+                && simulation.Economy.IsChamberFenced(PlayableChamberId.Hoard);
         }
 
         private void HandleBagFilled(BagFilledEvent _)

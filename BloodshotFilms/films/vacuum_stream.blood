@@ -1,0 +1,323 @@
+/// Vacuum Stream. An original industrial suction lance pulls a bounded stream of hero gems
+/// out of a dense reservoir. The reservoir remains perceptual; gameplay counts stay in Unity's ledger.
+/// Try --params, then --set suction_ms=900 or --set stream_count=64.
+namespace bloodshot.vacuum_stream
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+priv fn p(radius: f32, height: f32) -> bloodshot.Profile3D { bloodshot.profile3d(radius, height) }
+
+priv const DURATION_MS: u64 = 6000
+priv const SUCTION_MS: u64 = 950
+priv const STREAM_COUNT: i64 = 54
+priv const PALETTE_SEED: i64 = 6307
+priv const CONE_WIDTH: f64 = 1.0
+priv const EXPOSURE: f64 = 1.16
+
+@derive(Copy)
+priv struct Settings {
+    suction_ms: u64
+    stream_count: u32
+    palette_seed: u32
+    cone_width: f32
+    exposure: f32
+}
+
+priv fn controls(mut params: bloodshot.FilmParams) -> Settings fails { bloodshot.Error } {
+    let suction = params.time_ms(bloodshot.TimeParam {
+        name: "suction_ms", domain: .Edit, default_ms: SUCTION_MS, min_ms: 200, max_ms: 2600
+        duration_ms: .Some(2800), help: "Start of the suction stream"
+    })?
+    let count = params.integer(bloodshot.IntParam {
+        name: "stream_count", domain: .Sim, initial: STREAM_COUNT, min: 12, max: 128
+        unit: "gems", help: "Deterministic moving hero gems; bounded independent of ledger magnitude"
+    })?
+    let seed = params.integer(bloodshot.IntParam {
+        name: "palette_seed", domain: .Sim, initial: PALETTE_SEED, min: 1, max: 999999
+        help: "Seed for reservoir, stream offsets, and color variation"
+    })?
+    let width = params.float(bloodshot.FloatParam {
+        name: "cone_width", domain: .Look, initial: CONE_WIDTH, min: 0.55, max: 1.8
+        help: "Width multiplier of the visible suction pickup region"
+    })?
+    let exposure = params.float(bloodshot.FloatParam {
+        name: "exposure", domain: .Look, initial: EXPOSURE, min: 0.45, max: 2.4
+        help: "Linear plate exposure multiplier"
+    })?
+    Settings {
+        suction_ms: suction, stream_count: count.to_u32(), palette_seed: seed.to_u32()
+        cone_width: width.to_f32(), exposure: exposure.to_f32()
+    }
+}
+
+@derive(Copy)
+pub struct Rig {
+    priv settings: Settings
+    priv gem_round: bloodshot.MeshId
+    priv gem_shard: bloodshot.MeshId
+    priv bed: bloodshot.MeshId
+    priv nozzle: bloodshot.MeshId
+    priv hose: bloodshot.MeshId
+    priv shell: bloodshot.MeshId
+    priv panel: bloodshot.MeshId
+}
+
+priv fn gem_round_mesh() -> bloodshot.Mesh3D {
+    bloodshot.Mesh3D.lathe([
+        p(0.0, 0.0), p(0.16, 0.025), p(0.31, 0.12), p(0.36, 0.24)
+        p(0.30, 0.36), p(0.18, 0.43), p(0.15, 0.49), p(0.0, 0.49)
+    ], 8)
+}
+
+priv fn gem_shard_mesh() -> bloodshot.Mesh3D {
+    bloodshot.Mesh3D.lathe([
+        p(0.0, 0.0), p(0.12, 0.04), p(0.24, 0.16), p(0.21, 0.35)
+        p(0.13, 0.52), p(0.0, 0.66)
+    ], 6)
+}
+
+priv fn bed_mesh() -> bloodshot.Mesh3D {
+    bloodshot.Mesh3D.lathe_scalloped([
+        p(0.0, -0.28), p(3.95, -0.28), p(4.25, -0.12), p(4.05, 0.04)
+        p(2.85, 0.13), p(1.25, 0.02), p(0.0, -0.04)
+    ], [0.0, 0.012, 0.025, 0.05, 0.075, 0.035, 0.0], bloodshot.ScallopOptions {
+        segments: 88u32, flutes: 19u32, shape_power: 1.35, crease_deg: 25.0
+    })
+}
+
+priv fn nozzle_mesh() -> bloodshot.Mesh3D {
+    bloodshot.Mesh3D.lathe([
+        p(0.50, 0.0), p(0.48, 0.08), p(0.35, 0.30), p(0.24, 0.62)
+        p(0.17, 1.05), p(0.17, 1.45), p(0.0, 1.45)
+    ], 16)
+}
+
+priv fn hose_mesh() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    m.push_tube(v(1.20, 2.15, -0.45), v(2.15, 2.55, -1.10), bloodshot.TubeOptions { r0: 0.17, r1: 0.16, segments: 16 })
+    m.push_tube(v(2.15, 2.55, -1.10), v(3.55, 2.42, -2.25), bloodshot.TubeOptions { r0: 0.16, r1: 0.15, segments: 16 })
+    m.push_tube(v(3.55, 2.42, -2.25), v(4.55, 1.80, -3.45), bloodshot.TubeOptions { r0: 0.15, r1: 0.14, segments: 16 })
+    m.push_tube(v(1.18, 2.02, -0.42), v(2.12, 2.42, -1.08), bloodshot.TubeOptions { r0: 0.035, r1: 0.035, segments: 8 })
+    m.push_tube(v(2.12, 2.42, -1.08), v(3.48, 2.30, -2.20), bloodshot.TubeOptions { r0: 0.035, r1: 0.035, segments: 8 })
+    m
+}
+
+priv fn mixv(a: bloodshot.V3, b: bloodshot.V3, u: f32) -> bloodshot.V3 {
+    a.mul(1.0 - u).add(b.mul(u))
+}
+
+priv fn palette(index: u32, seed: u32) -> bloodshot.V3 {
+    let n = bloodshot.Noise { seed }
+    let jitter = (n.hash1((index * 7u32) + 19u32) - 0.5) * 0.055
+    let kind = index % 5u32
+    if kind == 0u32 { return v(0.020 + jitter, 0.105 + jitter, 0.430) }
+    if kind == 1u32 { return v(0.008 + jitter, 0.270, 0.115 + jitter) }
+    if kind == 2u32 { return v(0.135 + jitter, 0.045, 0.330 + jitter) }
+    if kind == 3u32 { return v(0.390 + jitter, 0.018, 0.080) }
+    v(0.58 + jitter, 0.72 + jitter, 0.86)
+}
+
+priv fn gem_material(color: bloodshot.V3, transmission: f32) -> bloodshot.Material3D {
+    bloodshot.Material3D {
+        albedo: color, roughness: 0.14, clearcoat: 0.30, coat_roughness: 0.065
+        base_ior: 1.48, ior: 1.52, transmission, transmission_roughness: 0.032
+        sigma_a: v(0.10, 0.045, 0.020), transparent_shadows: true
+    }
+}
+
+priv fn stream_start(seed: u32, i: u32, width: f32) -> bloodshot.V3 {
+    let n = bloodshot.Noise { seed: seed + 71u32 }
+    let a = n.hash1((i * 5u32) + 1u32) * std.f32.TAU
+    let radius = width * (0.38 + 1.10 * n.hash1((i * 5u32) + 2u32))
+    v(std.f32.cos(a) * radius, 0.02 + 0.04 * n.hash1((i * 5u32) + 3u32), std.f32.sin(a) * radius)
+}
+
+priv fn stream_progress(settings: Settings, i: u32, t_s: f32) -> f32 {
+    let n = bloodshot.Noise { seed: settings.palette_seed + 113u32 }
+    let delay = 0.22 + 1.65 * n.hash1((i * 5u32) + 4u32)
+    let start = settings.suction_ms.to_f32() / 1000.0
+    let raw = ui.clamp01((t_s - start - delay) / 2.30)
+    bloodshot.ease_at(bloodshot.Ease.whip(), raw)
+}
+
+priv fn stream_position(settings: Settings, i: u32, t_s: f32) -> bloodshot.V3 {
+    let n = bloodshot.Noise { seed: settings.palette_seed + 151u32 }
+    let u = stream_progress(settings, i, t_s)
+    let a = stream_start(settings.palette_seed, i, settings.cone_width)
+    let b = v(0.35, 0.92, 0.10)
+    let c = v(1.05, 1.82, -0.35)
+    let d = v(3.65, 2.40, -2.18)
+    let q = 1.0 - u
+    let base = a.mul(q*q*q).add(b.mul(3.0*q*q*u)).add(c.mul(3.0*q*u*u)).add(d.mul(u*u*u))
+    let phase = n.hash1((i * 5u32) + 5u32) * std.f32.TAU
+    let spin = phase + u * std.f32.TAU * 1.65
+    let amp = 0.10 * (1.0 - u) + 0.025
+    v(base.x + std.f32.cos(spin) * amp, base.y + 0.025 * std.f32.sin(spin * 1.7), base.z + std.f32.sin(spin) * amp)
+}
+
+priv fn stream_pose(settings: Settings, i: u32, t_s: f32) -> bloodshot.Transform3D {
+    let n = bloodshot.Noise { seed: settings.palette_seed + 199u32 }
+    let u = stream_progress(settings, i, t_s)
+    let scale = 0.11 + 0.09 * n.hash1((i * 5u32) + 6u32)
+    let yaw = n.hash1((i * 5u32) + 7u32) * std.f32.TAU + u * std.f32.TAU * 2.4
+    bloodshot.Transform3D.at(stream_position(settings, i, t_s)).scaled(scale, scale * 1.35, scale).rotated_about(v(0.0, 1.0, 0.0), yaw)
+}
+
+priv fn reservoir_pose(seed: u32, i: u32) -> bloodshot.Transform3D {
+    let n = bloodshot.Noise { seed }
+    let a = n.hash1((i * 4u32) + 1u32) * std.f32.TAU
+    let radius = 3.75 * std.f32.sqrt(n.hash1((i * 4u32) + 2u32))
+    let x = std.f32.cos(a) * radius
+    let z = std.f32.sin(a) * radius
+    let scale = 0.10 + 0.065 * n.hash1((i * 4u32) + 3u32)
+    let yaw = n.hash1((i * 4u32) + 4u32) * std.f32.TAU
+    bloodshot.Transform3D.at(v(x, -0.01 + 0.04 * n.hash1((i * 4u32) + 5u32), z)).scaled(scale, scale * 1.28, scale).rotated_about(v(0.0, 1.0, 0.0), yaw)
+}
+
+priv fn camera(t_s: f32) -> bloodshot.Camera3D {
+    let u = bloodshot.ease_at(bloodshot.Ease.whip(), ui.clamp01(t_s / 5.8))
+    let eye = v(-4.45 + 0.85*u, 2.85 + 0.55*u, 5.80 - 1.25*u)
+    let aim = v(0.50 + 0.35*u, 0.82 + 0.16*u, -0.45)
+    let distance = aim.sub(eye).length()
+    bloodshot.Camera3D.photograph(eye, aim, distance, 0.024, 0.034, 5.6)
+}
+
+priv fn expose(r: Rig, mut s: bloodshot.Scene3D, open_cam: bloodshot.Camera3D, close_cam: bloodshot.Camera3D, t_s: f32) {
+    s.begin_shutter(open_cam, close_cam, bloodshot.Trace3D {
+        spp: 24u32, bounces: 5u32, sample_key: .Some(6307u64)
+        denoise_passes: 2u32, coverage_filter: 0.56
+        environment: v(0.009, 0.014, 0.022), exposure: r.settings.exposure
+    })
+
+    let suction_start = r.settings.suction_ms.to_f32() / 1000.0
+    let pull = bloodshot.ease_at(bloodshot.Ease.snap(), ui.clamp01((t_s - suction_start) / 1.8))
+    let brass = bloodshot.Material3D {
+        albedo: v(0.40, 0.17, 0.045), metallic: 0.88, roughness: 0.25
+        clearcoat: 0.16, coat_roughness: 0.13, grain: .Tarnish, texture_strength: 0.35, texture_scale: 4.4
+    }
+    let enamel = bloodshot.Material3D {
+        albedo: v(0.010, 0.026, 0.040), roughness: 0.35, clearcoat: 0.32, coat_roughness: 0.16
+    }
+    s.instance(r.shell, bloodshot.Transform3D {}, enamel)
+    s.instance(r.bed, bloodshot.Transform3D.at(v(0.0, -0.36, 0.0)), bloodshot.Material3D {
+        albedo: v(0.014, 0.040, 0.110), roughness: 0.30, clearcoat: 0.16
+        grain: .Agate, texture_strength: 0.42, texture_scale: 3.0
+    })
+    s.instance(r.hose, bloodshot.Transform3D {}, brass.clone())
+    let nozzle_dir = v(0.45, 0.55, -0.30)
+    s.instance(r.nozzle, bloodshot.Transform3D.align_y(v(0.78, 0.95, 0.05), nozzle_dir), brass.clone())
+
+    for i in 0u32..118u32 {
+        let color = palette(i + 400u32, r.settings.palette_seed)
+        let mesh = if i % 3u32 == 0u32 { r.gem_shard } else { r.gem_round }
+        s.instance(mesh, reservoir_pose(r.settings.palette_seed, i), gem_material(color, 0.40))
+    }
+
+    for i in 0u32..r.settings.stream_count {
+        let color = palette(i, r.settings.palette_seed)
+        let mesh = if i % 2u32 == 0u32 { r.gem_shard } else { r.gem_round }
+        let open_pose = stream_pose(r.settings, i, t_s)
+        let close_pose = stream_pose(r.settings, i, t_s + 1.0/120.0)
+        s.moving_instance_trs(mesh, open_pose, close_pose, gem_material(color, 0.66))
+    }
+
+    let up = v(0.0, 1.0, 0.0)
+    let target = v(0.4, 0.55, -0.25)
+    s.area_light(r.panel, v(-3.6, 5.0, 3.4), target, up, 3.0, 2.3, v(125.0, 88.0, 52.0))
+    s.area_light(r.panel, v(4.0, 3.9, 0.8), target, up, 1.8, 2.7, v(28.0, 66.0, 115.0))
+    s.area_light(r.panel, v(0.8, 2.1, -4.6), target, up, 2.4, 1.1, v(18.0, 82.0, 92.0))
+    s.point_light(r.panel, bloodshot.PointLight3D {
+        position: v(0.62, 0.92, 0.02), intensity: v(5.0, 18.0, 34.0).mul(pull)
+        softening2: 0.025, radius: 0.12
+    })
+}
+
+impl bloodshot.Painter for Rig {
+    fn draw(r: Rig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        v.stack("vacuum stream", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            let t_s = bloodshot.secs(sample.t_ns)
+            let open_cam = camera(t_s)
+            let close_cam = camera(t_s + stage.shutter_s)
+            expose(r, mut stage.scene3d, open_cam, close_cam, t_s)
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
+                log_contrast: 1.08, bloom_threshold: 1.18, bloom_intensity: 0.060
+                bloom_radius_px: 20.0, vignette: 0.20
+            }.with_grain_frame(sample.frame, 0))
+        }
+    }
+}
+
+priv fn build_scene(settings: Settings, path: Option<str>) -> bloodshot.Scene<Rig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let rig = Rig {
+        settings,
+        gem_round: g.add(gem_round_mesh()), gem_shard: g.add(gem_shard_mesh())
+        bed: g.add(bed_mesh()), nozzle: g.add(nozzle_mesh()), hose: g.add(hose_mesh())
+        shell: g.add(bloodshot.Mesh3D.cyclorama(14.0, 6.0, -7.0, 4.0, 6.0))
+        panel: g.add(bloodshot.Mesh3D.panel())
+    }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Reservoir")
+    seq.seek(bloodshot.ms(settings.suction_ms))
+    let _ = seq.beat("Suction")
+    seq.seek(bloodshot.ms(settings.suction_ms + 2300))
+    let _ = seq.beat("Airborne")
+    seq.seek(bloodshot.ms(DURATION_MS))
+    let clips: Vec<bloodshot.AudioClip> = match path {
+        .Some(wav) => {
+            let start = settings.suction_ms.to_f64() / 1000.0
+            let track = audio.sfx.Track.new(bloodshot.ms(DURATION_MS), 48000u32)
+            track.add_anticipation_riser(start + 0.10, 1.25, -23.0)
+            track.add_harmonic_tick(start, 392.0, -0.28, -17.0)
+            track.add_harmonic_tick(start + 0.65, 523.25, 0.12, -18.0)
+            track.add_cinema_impact(start + 1.75, 0.58, -12.5)
+            track.add_harmonic_tick(start + 2.45, 659.25, 0.30, -16.0)
+            bloodshot.write_wav_i16(wav, track.master_clean(-16.5, -1.6))?
+            [bloodshot.AudioClip.single(wav)]
+        }
+        .None => []
+    }
+    bloodshot.Scene<Rig> {
+        title: "Vacuum Stream", duration_ns: bloodshot.ms(DURATION_MS), rig: move rig, geometry: move g
+        spec: bloodshot.CanvasSpec.hd1080p60(), tl: seq.compile_timeline()?, audio: clips
+    }
+}
+
+priv fn default_settings() -> Settings {
+    Settings {
+        suction_ms: SUCTION_MS, stream_count: STREAM_COUNT.to_u32(), palette_seed: PALETTE_SEED.to_u32()
+        cone_width: CONE_WIDTH.to_f32(), exposure: EXPOSURE.to_f32()
+    }
+}
+
+/// Build Vacuum Stream with default controls (used by golden/catalog tooling).
+pub fn vacuum_stream_scene() -> bloodshot.Scene<Rig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    build_scene(default_settings(), .Some("target/vacuum_stream.wav"))?
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let settings = controls(mut params)?
+        let .Some(opts) = params.finish()? else { return 0u8 }
+        if !opts.uses_audio() {
+            return bloodshot.run_scene_cli(build_scene(settings, .None)?, opts)
+        }
+        let tmp_dir = std.sys.temp_dir()
+        let (pid, nonce) = std.sys.Fs.temp_seed("vacuum-stream")
+        let wav = std.path.join_in(std.path.host_flavor(), tmp_dir, "bloodshot-vacuum-stream-${pid}-${nonce}.wav")
+        defer { std.sys.Fs.remove(wav) ?? () }
+        bloodshot.run_scene_cli(build_scene(settings, .Some(wav.clone()))?, opts)
+    } catch {
+        e => { std.sys.Stdio.eprintln("Vacuum Stream: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}

@@ -30,6 +30,7 @@ namespace StealEveryGem.VerticalSlice
             Vector3 marketPosition,
             Vector3 facetsPosition,
             Vector3 hatchPosition,
+            Vector3 descentRopePosition,
             float pitHalfWidth,
             float pitHalfDepth,
             int anchorCount,
@@ -39,6 +40,7 @@ namespace StealEveryGem.VerticalSlice
             MarketPosition = marketPosition;
             FacetsPosition = facetsPosition;
             HatchPosition = hatchPosition;
+            DescentRopePosition = descentRopePosition;
             PitHalfWidth = pitHalfWidth;
             PitHalfDepth = pitHalfDepth;
             AnchorCount = anchorCount;
@@ -52,6 +54,8 @@ namespace StealEveryGem.VerticalSlice
         public Vector3 FacetsPosition { get; }
 
         public Vector3 HatchPosition { get; }
+
+        public Vector3 DescentRopePosition { get; }
 
         public float PitHalfWidth { get; }
 
@@ -77,6 +81,7 @@ namespace StealEveryGem.VerticalSlice
         public static readonly Vector3 DefaultMarketPosition = new Vector3(14.15f, DefaultFloorY, 3.8f);
         public static readonly Vector3 DefaultFacetsPosition = new Vector3(-14.15f, DefaultFloorY, -2.8f);
         public static readonly Vector3 DefaultHatchPosition = new Vector3(1.3f, -7.15f, 0.15f);
+        public static readonly Vector3 DefaultDescentRopePosition = new Vector3(9.35f, DefaultFloorY, -1.6f);
 
         public static VerticalSliceVaultLayout ResolveFromGenerator(VaultArchitectureGenerator? generator)
         {
@@ -99,21 +104,26 @@ namespace StealEveryGem.VerticalSlice
             float pitHalfDepth = generator.Definition != null
                 ? Math.Max(generator.Definition.pitSemiDepth, DefaultPitHalfDepth)
                 : DefaultPitHalfDepth;
+            Vector3 descentRopePosition = generator.Definition != null
+                ? new Vector3(generator.Definition.ropeAnchorOffset.x, DefaultFloorY, generator.Definition.ropeAnchorOffset.y)
+                : DefaultDescentRopePosition;
             bool validated = generator.LastValidationReport != null && generator.LastValidationReport.IsValid;
 
-            return ResolveFromAnchors(records, pitHalfWidth, pitHalfDepth, validated);
+            return ResolveFromAnchors(records, pitHalfWidth, pitHalfDepth, validated, descentRopePosition);
         }
 
         public static VerticalSliceVaultLayout ResolveFromAnchors(
             IReadOnlyList<VerticalSliceVaultAnchorRecord>? anchors,
             float pitHalfWidth = DefaultPitHalfWidth,
             float pitHalfDepth = DefaultPitHalfDepth,
-            bool architectureValidated = false)
+            bool architectureValidated = false,
+            Vector3? descentRopeOverride = null)
         {
             Vector3 fence = DefaultFencePosition;
             Vector3 market = DefaultMarketPosition;
             Vector3 facets = DefaultFacetsPosition;
             Vector3 hatch = DefaultHatchPosition;
+            Vector3 descentRope = descentRopeOverride ?? DefaultDescentRopePosition;
             int count = anchors != null ? anchors.Count : 0;
 
             if (anchors != null)
@@ -147,6 +157,7 @@ namespace StealEveryGem.VerticalSlice
                 market,
                 facets,
                 hatch,
+                descentRope,
                 resolvedWidth,
                 resolvedDepth,
                 count,
@@ -160,6 +171,7 @@ namespace StealEveryGem.VerticalSlice
                 DefaultMarketPosition,
                 DefaultFacetsPosition,
                 DefaultHatchPosition,
+                DefaultDescentRopePosition,
                 DefaultPitHalfWidth,
                 DefaultPitHalfDepth,
                 0,

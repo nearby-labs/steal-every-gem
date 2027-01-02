@@ -1,0 +1,258 @@
+/// ZERO COUNT title/end card. Original 2D key-art plate with a procedural faceted mark,
+/// exact-count zero motif, sparse impact audio, and replaceable approved title choices.
+/// Try --params, then --set title_choice="ZERO GEMS LEFT" or --set tracking=0.10.
+namespace bloodshot.zero_count_title
+
+priv const DURATION_MS: u64 = 3000
+priv const IMPACT_MS: u64 = 720
+priv const TRACKING: f64 = 0.055
+priv const GEM_SCALE: f64 = 1.0
+priv const EXPOSURE: f64 = 1.0
+
+priv const INK: ui.Color = ui.Color.srgb(5u8, 10u8, 18u8, 1.0)
+priv const PAPER: ui.Color = ui.Color.srgb(238u8, 244u8, 255u8, 1.0)
+priv const CYAN: ui.Color = ui.Color.srgb(78u8, 210u8, 255u8, 1.0)
+priv const SAPPHIRE: ui.Color = ui.Color.srgb(34u8, 104u8, 255u8, 1.0)
+priv const RUBY: ui.Color = ui.Color.srgb(246u8, 54u8, 88u8, 1.0)
+priv const GOLD: ui.Color = ui.Color.srgb(255u8, 170u8, 50u8, 1.0)
+
+@derive(Copy)
+priv struct Settings {
+    impact_ms: u64
+    title_index: u8
+    tracking: f32
+    gem_scale: f32
+    exposure: f32
+}
+
+priv fn controls(mut params: bloodshot.FilmParams) -> Settings fails { bloodshot.Error } {
+    let title = params.choice(bloodshot.ChoiceParam {
+        name: "title_choice", initial: "ZERO COUNT"
+        choices: ["ZERO COUNT", "ZERO GEMS LEFT", "THE LAST STONE"], domain: .Look
+        help: "Approved original working-title text for end cards and key-art plates"
+    })?
+    let impact = params.time_ms(bloodshot.TimeParam {
+        name: "impact_ms", domain: .Edit, default_ms: IMPACT_MS, min_ms: 250, max_ms: 1800
+        duration_ms: .Some(480), help: "Moment the faceted mark lands"
+    })?
+    let tracking = params.float(bloodshot.FloatParam {
+        name: "tracking", domain: .Look, initial: TRACKING, min: -0.04, max: 0.16
+        unit: "em", help: "Uppercase title letter spacing"
+    })?
+    let scale = params.float(bloodshot.FloatParam {
+        name: "gem_scale", domain: .Look, initial: GEM_SCALE, min: 0.55, max: 1.65
+        help: "Scale multiplier for the central faceted mark"
+    })?
+    let exposure = params.float(bloodshot.FloatParam {
+        name: "exposure", domain: .Look, initial: EXPOSURE, min: 0.55, max: 1.8
+        help: "Linear display exposure multiplier for the end-card plate"
+    })?
+    let title_index = if title == "ZERO GEMS LEFT" { 1u8 } else if title == "THE LAST STONE" { 2u8 } else { 0u8 }
+    Settings {
+        impact_ms: impact, title_index, tracking: tracking.to_f32()
+        gem_scale: scale.to_f32(), exposure: exposure.to_f32()
+    }
+}
+
+priv fn title_text(index: u8) -> str {
+    if index == 1u8 { return "ZERO GEMS LEFT" }
+    if index == 2u8 { return "THE LAST STONE" }
+    "ZERO COUNT"
+}
+
+@derive(Copy)
+pub struct Rig {
+    priv settings: Settings
+    priv title_w: f32
+    priv subtitle_w: f32
+    priv zero_w: f32
+}
+
+priv fn pt(cx: f32, cy: f32, x: f32, y: f32, rot: f32, scale: f32) -> ui.canvas.Pt {
+    let c = std.f32.cos(rot)
+    let s = std.f32.sin(rot)
+    ui.canvas.Pt.new(cx + (x*c - y*s) * scale, cy + (x*s + y*c) * scale)
+}
+
+priv fn octagon(cx: f32, cy: f32, rot: f32, scale: f32) -> [ui.canvas.Pt; 8] {
+    [
+        pt(cx, cy, -0.28, -0.52, rot, scale), pt(cx, cy, 0.28, -0.52, rot, scale)
+        pt(cx, cy, 0.55, -0.20, rot, scale), pt(cx, cy, 0.48, 0.28, rot, scale)
+        pt(cx, cy, 0.18, 0.58, rot, scale), pt(cx, cy, -0.18, 0.58, rot, scale)
+        pt(cx, cy, -0.48, 0.28, rot, scale), pt(cx, cy, -0.55, -0.20, rot, scale)
+    ]
+}
+
+priv fn tri0(cx: f32, cy: f32, rot: f32, scale: f32) -> [ui.canvas.Pt; 3] {
+    [pt(cx, cy, -0.28, -0.52, rot, scale), pt(cx, cy, 0.28, -0.52, rot, scale), pt(cx, cy, 0.0, 0.0, rot, scale)]
+}
+
+priv fn tri1(cx: f32, cy: f32, rot: f32, scale: f32) -> [ui.canvas.Pt; 3] {
+    [pt(cx, cy, 0.55, -0.20, rot, scale), pt(cx, cy, 0.48, 0.28, rot, scale), pt(cx, cy, 0.0, 0.0, rot, scale)]
+}
+
+priv fn tri2(cx: f32, cy: f32, rot: f32, scale: f32) -> [ui.canvas.Pt; 3] {
+    [pt(cx, cy, -0.48, 0.28, rot, scale), pt(cx, cy, -0.18, 0.58, rot, scale), pt(cx, cy, 0.0, 0.0, rot, scale)]
+}
+
+priv fn panel_line(mut view: ui.View<bloodshot.PreviewMsg>, key: str, y: f32, alpha: f32) {
+    let rect = ui.Rect.new(250.0, y, 460.0, 1.2)
+    let _ = bloodshot.draw_panel(mut view, key, rect, bloodshot.PanelSpec {
+        fill: ui.Color.srgb(78u8, 210u8, 255u8, alpha)
+    })
+}
+
+impl bloodshot.Painter for Rig {
+    fn draw(r: Rig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        let impact = bloodshot.ms(r.settings.impact_ms)
+        let land = bloodshot.curve_window(t, impact, bloodshot.ms(480), bloodshot.Ease.snap())
+        let title_in = bloodshot.curve_window(t, impact + bloodshot.ms(170), bloodshot.ms(430), bloodshot.Ease.whip())
+        let subtitle_in = bloodshot.curve_window(t, impact + bloodshot.ms(380), bloodshot.ms(420), bloodshot.Ease.whip())
+        let rot = -0.16 + 0.25 * land
+        let scale = 96.0 * r.settings.gem_scale * (0.72 + 0.28 * land)
+        let gem_alpha = land
+        let cx = 480.0
+        let cy = 186.0
+
+        let root_st = v.style(ui.Style { bg: .Some(INK) })
+        v.stack("zero count end card", ui.Box { style: root_st, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            stage.fill_quad_gradient(
+                [
+                    ui.canvas.Pt.new(0.0, 0.0), ui.canvas.Pt.new(960.0, 0.0),
+                    ui.canvas.Pt.new(960.0, 540.0), ui.canvas.Pt.new(0.0, 540.0),
+                ],
+                [ui.Color.srgb(5u8, 11u8, 22u8, 1.0), ui.Color.srgb(4u8, 18u8, 30u8, 1.0), ui.Color.srgb(2u8, 5u8, 12u8, 1.0), ui.Color.srgb(5u8, 10u8, 18u8, 1.0)],
+                1.0,
+            )
+            stage.fill_polygon([
+                ui.canvas.Pt.new(0.0, 540.0), ui.canvas.Pt.new(960.0, 280.0),
+                ui.canvas.Pt.new(960.0, 340.0), ui.canvas.Pt.new(0.0, 540.0),
+            ], ui.Color.srgb(18u8, 70u8, 110u8, 1.0), 0.18)
+            stage.fill_polygon([
+                ui.canvas.Pt.new(0.0, 100.0), ui.canvas.Pt.new(960.0, 0.0),
+                ui.canvas.Pt.new(960.0, 54.0), ui.canvas.Pt.new(0.0, 154.0),
+            ], ui.Color.srgb(255u8, 170u8, 50u8, 1.0), 0.08)
+
+            for i in 0u32..5u32 {
+                let a = rot + i.to_f32() * std.f32.TAU / 5.0
+                let ox = std.f32.cos(a) * 128.0 * land
+                let oy = std.f32.sin(a) * 82.0 * land
+                let shard_scale = (10.0 + 3.0 * i.to_f32()) * r.settings.gem_scale
+                let ink = if i % 3u32 == 0u32 { CYAN } else if i % 3u32 == 1u32 { RUBY } else { GOLD }
+                stage.fill_polygon(octagon(cx + ox, cy + oy, a * 0.4, shard_scale), ink, 0.24 * gem_alpha)
+            }
+
+            stage.fill_polygon(octagon(cx, cy, rot, scale), SAPPHIRE, 0.88 * gem_alpha)
+            stage.fill_polygon(tri0(cx, cy, rot, scale), ui.Color.srgb(150u8, 210u8, 255u8, 1.0), 0.32 * gem_alpha)
+            stage.fill_polygon(tri1(cx, cy, rot, scale), CYAN, 0.22 * gem_alpha)
+            stage.fill_polygon(tri2(cx, cy, rot, scale), RUBY, 0.18 * gem_alpha)
+            stage.fill_polygon(octagon(cx, cy, rot + 0.03, scale * 0.56), ui.Color.srgb(5u8, 10u8, 18u8, 1.0), 0.28 * gem_alpha)
+
+            let zero_style = bloodshot.TypeStyle.new(188.0, ui.FACE_BOLD, ui.Color.srgb(78u8, 210u8, 255u8, 0.10 + 0.08 * land))
+            bloodshot.draw_text_styled(mut v, mut stage, "zero-mark", "0", bloodshot.StyledTextSpec {
+                x: 480.0 - r.zero_w * 0.5, y: 48.0, style: zero_style
+            })
+
+            panel_line(mut v, "rule-top", 326.0, 0.35 * title_in)
+            panel_line(mut v, "rule-bottom", 472.0, 0.25 * subtitle_in)
+
+            let title_ink = ui.Color.srgb(238u8, 244u8, 255u8, title_in)
+            let title_style = bloodshot.TypeStyle.new(54.0, ui.FACE_BOLD, title_ink).tracking(r.settings.tracking)
+            bloodshot.draw_text_styled(mut v, mut stage, "title", title_text(r.settings.title_index), bloodshot.StyledTextSpec {
+                x: 480.0 - r.title_w * 0.5, y: 348.0 + (1.0 - title_in) * 16.0, style: title_style
+            })
+            let subtitle_ink = ui.Color.srgb(150u8, 214u8, 238u8, subtitle_in)
+            let subtitle_style = bloodshot.TypeStyle.new(16.0, ui.FACE_MEDIUM, subtitle_ink).tracking(0.18)
+            bloodshot.draw_text_styled(mut v, mut stage, "subtitle", "EVERY STONE ACCOUNTED FOR", bloodshot.StyledTextSpec {
+                x: 480.0 - r.subtitle_w * 0.5, y: 430.0 + (1.0 - subtitle_in) * 10.0, style: subtitle_style
+            })
+
+            let exposure_ev = std.f64.log2(r.settings.exposure.to_f64()).to_f32()
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
+                exposure_ev, bloom_threshold: 0.48, bloom_intensity: 0.16
+                bloom_radius_px: 22.0, halation_intensity: 0.08, vignette: 0.18
+            }.with_grain_frame(sample.frame, 6607u64))
+        }
+    }
+}
+
+priv fn measure_rig(settings: Settings) -> Rig {
+    let title_style = bloodshot.TypeStyle.new(54.0, ui.FACE_BOLD, PAPER).tracking(settings.tracking)
+    let subtitle_style = bloodshot.TypeStyle.new(16.0, ui.FACE_MEDIUM, PAPER).tracking(0.18)
+    let zero_style = bloodshot.TypeStyle.new(188.0, ui.FACE_BOLD, PAPER)
+    Rig {
+        settings,
+        title_w: title_style.width(title_text(settings.title_index))
+        subtitle_w: subtitle_style.width("EVERY STONE ACCOUNTED FOR")
+        zero_w: zero_style.width("0")
+    }
+}
+
+priv fn build_scene(settings: Settings, path: Option<str>) -> bloodshot.Scene<Rig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Black")
+    seq.seek(bloodshot.ms(settings.impact_ms))
+    let _ = seq.beat("Mark")
+    seq.seek(bloodshot.ms(settings.impact_ms + 650))
+    let _ = seq.beat("Title")
+    seq.seek(bloodshot.ms(DURATION_MS))
+    let clips: Vec<bloodshot.AudioClip> = match path {
+        .Some(wav) => {
+            let hit = settings.impact_ms.to_f64() / 1000.0
+            let track = audio.sfx.Track.new(bloodshot.ms(DURATION_MS), 48000u32)
+            track.add_anticipation_riser(hit - 0.30, 0.28, -25.0)
+            track.add_cinema_impact(hit, 0.52, -10.0)
+            track.add_harmonic_tick(hit + 0.48, 1046.5, 0.28, -16.0)
+            bloodshot.write_wav_i16(wav, track.master_clean(-16.5, -1.6))?
+            [bloodshot.AudioClip.single(wav)]
+        }
+        .None => []
+    }
+    bloodshot.Scene<Rig> {
+        title: "ZERO COUNT End Card", duration_ns: bloodshot.ms(DURATION_MS)
+        rig: measure_rig(settings)
+        spec: bloodshot.CanvasSpec { shutter_samples: bloodshot.SubSamples(8u8), ..bloodshot.CanvasSpec.hd1080p60() }
+        tl: seq.compile_timeline()?, auto_glide: true, audio: clips
+    }
+}
+
+priv fn default_settings() -> Settings {
+    Settings {
+        impact_ms: IMPACT_MS, title_index: 0u8, tracking: TRACKING.to_f32()
+        gem_scale: GEM_SCALE.to_f32(), exposure: EXPOSURE.to_f32()
+    }
+}
+
+/// Build the end card with default controls (used by golden/catalog tooling).
+pub fn zero_count_title_scene() -> bloodshot.Scene<Rig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    build_scene(default_settings(), .Some("target/zero_count_title.wav"))?
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let settings = controls(mut params)?
+        let .Some(opts) = params.finish()? else { return 0u8 }
+        if !opts.uses_audio() {
+            return bloodshot.run_scene_cli(build_scene(settings, .None)?, opts)
+        }
+        let tmp_dir = std.sys.temp_dir()
+        let (pid, nonce) = std.sys.Fs.temp_seed("zero-count-title")
+        let wav = std.path.join_in(std.path.host_flavor(), tmp_dir, "bloodshot-zero-count-${pid}-${nonce}.wav")
+        defer { std.sys.Fs.remove(wav) ?? () }
+        bloodshot.run_scene_cli(build_scene(settings, .Some(wav.clone()))?, opts)
+    } catch {
+        e => { std.sys.Stdio.eprintln("ZERO COUNT Title: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}

@@ -268,7 +268,8 @@ namespace StealEveryGem.Tests.VerticalSlice
             VerticalSliceHudState sealedHatchPrompt = composition.HudPresenter.BuildState(
                 simulation,
                 new VerticalSliceHudContext(nearFence: false, nearMarket: false, digTargetValid: false, currentTimeSeconds: 10f, nearHatch: true));
-            Assert.IsTrue(sealedHatchPrompt.PromptText.StartsWith("HATCH SEALED —"));
+            Assert.IsTrue(sealedHatchPrompt.PromptText.StartsWith("DESCENT ROPE — HATCH SEALED,"));
+            Assert.IsTrue(sealedHatchPrompt.PromptText.Contains("999,970 GEMS REMAIN"));
         }
 
         [Test]
@@ -298,6 +299,9 @@ namespace StealEveryGem.Tests.VerticalSlice
             Assert.AreEqual(-14.15f, layout.FacetsPosition.x, 0.001f);
             Assert.AreEqual(0.08f, layout.FacetsPosition.y, 0.001f);
             Assert.AreEqual(-2.8f, layout.FacetsPosition.z, 0.001f);
+            Assert.AreEqual(9.35f, layout.DescentRopePosition.x, 0.001f);
+            Assert.AreEqual(0.08f, layout.DescentRopePosition.y, 0.001f);
+            Assert.AreEqual(-1.6f, layout.DescentRopePosition.z, 0.001f);
             Assert.AreEqual(8.6f, layout.PitHalfWidth, 0.001f);
             Assert.AreEqual(5.5f, layout.PitHalfDepth, 0.001f);
         }

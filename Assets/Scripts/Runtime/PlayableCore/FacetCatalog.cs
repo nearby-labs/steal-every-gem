@@ -14,8 +14,6 @@ namespace StealEveryGem.PlayableCore
 
     public enum FacetEffectKind
     {
-        /// <summary>Locked data for a system that is not in the playable slice yet.</summary>
-        Reserved = 0,
         ToolOutput = 1,
         AllToolOutput = 2,
         ToolRecharge = 3,
@@ -90,11 +88,11 @@ namespace StealEveryGem.PlayableCore
 
     public sealed class FacetBoardDefinition
     {
-        internal FacetBoardDefinition(FacetBoardId id, string displayName, bool isPlayable, FacetStoneDefinition[] stones)
+        internal FacetBoardDefinition(FacetBoardId id, string displayName, ChamberId unlockChamber, FacetStoneDefinition[] stones)
         {
             Id = id;
             DisplayName = displayName;
-            IsPlayable = isPlayable;
+            UnlockChamber = unlockChamber;
             Stones = Array.AsReadOnly(stones);
             foreach (FacetStoneDefinition stone in stones)
             {
@@ -104,7 +102,9 @@ namespace StealEveryGem.PlayableCore
 
         public FacetBoardId Id { get; }
         public string DisplayName { get; }
-        public bool IsPlayable { get; }
+
+        /// <summary>The board opens when the player first reaches this chamber and stays open.</summary>
+        public ChamberId UnlockChamber { get; }
         public int FacetCount { get; }
         public IReadOnlyList<FacetStoneDefinition> Stones { get; }
     }
@@ -143,7 +143,7 @@ namespace StealEveryGem.PlayableCore
         {
             return new[]
             {
-                new FacetBoardDefinition(FacetBoardId.Vault, "THE VAULT", true, new[]
+                new FacetBoardDefinition(FacetBoardId.Vault, "THE VAULT", ChamberId.Vault, new[]
                 {
                     VaultStone("hands", "HANDS", 30, null,
                         Output("firm-grip", "Firm Grip", ToolId.BareHands, 500),
@@ -216,21 +216,84 @@ namespace StealEveryGem.PlayableCore
                         Carats("survey-sweep", "Survey Sweep"),
                         AllValue("direct-route", "Direct Route", 100)),
                 }),
-                new FacetBoardDefinition(FacetBoardId.Strongroom, "THE STRONGROOM", false, new[]
+                new FacetBoardDefinition(FacetBoardId.Strongroom, "THE STRONGROOM", ChamberId.Strongroom, new[]
                 {
-                    ReservedStone(FacetBoardId.Strongroom, "launcher", "LAUNCHER", 18, 38),
-                    ReservedStone(FacetBoardId.Strongroom, "lance", "LANCE", 20, 44),
-                    ReservedStone(FacetBoardId.Strongroom, "intakes", "INTAKES", 16, 28),
-                    ReservedStone(FacetBoardId.Strongroom, "squad", "SQUAD", 16, 26),
-                    ReservedStone(FacetBoardId.Strongroom, "geodes", "GEODES", 18, 42),
-                    ReservedStone(FacetBoardId.Strongroom, "strongroom", "STRONGROOM", 24, 62),
+                    Stone(FacetBoardId.Strongroom, "launcher", "LAUNCHER", 18, 38, ToolId.NetLauncher,
+                        Output("wide-mesh", "Wide Mesh", ToolId.NetLauncher, 600),
+                        Recharge("quick-reload", "Quick Reload", ToolId.NetLauncher, 500),
+                        LateValue("amber-catch", "Amber Catch", GemTypeId.Topaz),
+                        LateValue("seaglass-catch", "Seaglass Catch", GemTypeId.Aquamarine),
+                        AllOutput("steady-aim", "Steady Aim", 200),
+                        Output("heavy-charge", "Heavy Charge", ToolId.NetLauncher, 800)),
+                    Stone(FacetBoardId.Strongroom, "lance", "LANCE", 20, 44, ToolId.TubeLance,
+                        Output("wider-bore", "Wider Bore", ToolId.TubeLance, 600),
+                        Output("smooth-pull", "Smooth Pull", ToolId.TubeLance, 600),
+                        LateValue("wine-lining", "Wine Lining", GemTypeId.Garnet),
+                        LateValue("dusk-lining", "Dusk Lining", GemTypeId.Tanzanite),
+                        AllOutput("braced-stance", "Braced Stance", 200),
+                        Output("full-draw", "Full Draw", ToolId.TubeLance, 800)),
+                    Stone(FacetBoardId.Strongroom, "intakes", "INTAKES", 16, 28, null,
+                        Bag("deep-intake", "Deep Intake"),
+                        AllOutput("strong-draft", "Strong Draft", 200),
+                        LateValue("amber-sorting", "Amber Sorting", GemTypeId.Topaz),
+                        AllValue("clean-sorting", "Clean Sorting", 100),
+                        Carats("grit-check", "Grit Check"),
+                        LateValue("seaglass-sorting", "Seaglass Sorting", GemTypeId.Aquamarine)),
+                    Stone(FacetBoardId.Strongroom, "squad", "SQUAD", 16, 26, null,
+                        AllOutput("close-ranks", "Close Ranks", 250),
+                        Bag("shared-load", "Shared Load"),
+                        AllOutput("second-wind", "Second Wind", 250),
+                        AllValue("united-front", "United Front", 100),
+                        Carats("many-eyes", "Many Eyes"),
+                        AllOutput("full-stride", "Full Stride", 250)),
+                    Stone(FacetBoardId.Strongroom, "geodes", "GEODES", 18, 42, null,
+                        Carats("hairline-crack", "Hairline Crack"),
+                        LateValue("green-to-red", "Green to Red", GemTypeId.Alexandrite),
+                        Carats("hollow-ring", "Hollow Ring"),
+                        AllValue("polished-halves", "Polished Halves", 100),
+                        Carats("crystal-heart", "Crystal Heart"),
+                        LateValue("violet-core", "Violet Core", GemTypeId.Tanzanite)),
+                    Stone(FacetBoardId.Strongroom, "strongroom", "STRONGROOM", 24, 62, null,
+                        LateValue("topaz-buyer", "Topaz Buyer", GemTypeId.Topaz),
+                        LateValue("aquamarine-buyer", "Aquamarine Buyer", GemTypeId.Aquamarine),
+                        LateValue("garnet-buyer", "Garnet Buyer", GemTypeId.Garnet),
+                        LateValue("tanzanite-buyer", "Tanzanite Buyer", GemTypeId.Tanzanite),
+                        LateValue("alexandrite-buyer", "Alexandrite Buyer", GemTypeId.Alexandrite),
+                        Bag("reinforced-base", "Reinforced Base")),
                 }),
-                new FacetBoardDefinition(FacetBoardId.Hoard, "THE HOARD", false, new[]
+                new FacetBoardDefinition(FacetBoardId.Hoard, "THE HOARD", ChamberId.Hoard, new[]
                 {
-                    ReservedStone(FacetBoardId.Hoard, "pointer", "POINTER", 16, 42),
-                    ReservedStone(FacetBoardId.Hoard, "swarm", "SWARM", 16, 48),
-                    ReservedStone(FacetBoardId.Hoard, "chutes", "CHUTES", 16, 46),
-                    ReservedStone(FacetBoardId.Hoard, "counting-house", "COUNTING HOUSE", 16, 64, 38),
+                    Stone(FacetBoardId.Hoard, "pointer", "POINTER", 16, 42, ToolId.LaserPointer,
+                        Output("tight-beam", "Tight Beam", ToolId.LaserPointer, 600),
+                        Output("bright-spot", "Bright Spot", ToolId.LaserPointer, 600),
+                        LateValue("peridot-glint", "Peridot Glint", GemTypeId.Peridot),
+                        LateValue("spinel-glint", "Spinel Glint", GemTypeId.Spinel),
+                        AllOutput("steady-hand", "Steady Hand", 250),
+                        Output("full-power", "Full Power", ToolId.LaserPointer, 800)),
+                    Stone(FacetBoardId.Hoard, "swarm", "SWARM", 16, 48, null,
+                        AllOutput("gathering", "Gathering", 300),
+                        AllOutput("feeding-frenzy", "Feeding Frenzy", 300),
+                        LateValue("peridot-trail", "Peridot Trail", GemTypeId.Peridot),
+                        AllOutput("tempest", "Tempest", 300),
+                        AllValue("gentle-touch", "Gentle Touch", 100),
+                        AllOutput("no-gem-left", "No Gem Left", 300)),
+                    Stone(FacetBoardId.Hoard, "chutes", "CHUTES", 16, 46, null,
+                        Bag("steep-drop", "Steep Drop"),
+                        AllOutput("clear-path", "Clear Path", 250),
+                        LateValue("opal-sorting", "Opal Sorting", GemTypeId.FireOpal),
+                        Bag("wide-mouth", "Wide Mouth"),
+                        AllValue("soft-landing", "Soft Landing", 100),
+                        LateValue("black-sorting", "Black Sorting", GemTypeId.BlackDiamond)),
+                    BuildStone(FacetBoardId.Hoard, "counting-house", "COUNTING HOUSE", 16, 64, 38, null, new[]
+                        {
+                            LateValue("red-diamond-buyer", "Red Diamond Buyer", GemTypeId.RedDiamond),
+                            AllValue("final-tally", "Final Tally", 100),
+                            LateValue("fire-opal-buyer", "Fire Opal Buyer", GemTypeId.FireOpal),
+                            LateValue("black-diamond-buyer", "Black Diamond Buyer", GemTypeId.BlackDiamond),
+                            LateValue("spinel-buyer", "Spinel Buyer", GemTypeId.Spinel),
+                            Bag("double-entry", "Double Entry"),
+                        },
+                        Value("crimson-crown", "Crimson Crown", GemTypeId.RedDiamond, 1_000)),
                 }),
             };
         }
@@ -262,8 +325,10 @@ namespace StealEveryGem.PlayableCore
         private static Track Bag(string slug, string name) =>
             new Track(slug, name, new FacetEffect(FacetEffectKind.BagCapacity, 400));
 
-        private static Track Value(string slug, string name, GemTypeId gem) =>
-            new Track(slug, name, new FacetEffect(FacetEffectKind.GemValue, 200, (int)gem));
+        private static Track Value(string slug, string name, GemTypeId gem, int basisPoints = 200) =>
+            new Track(slug, name, new FacetEffect(FacetEffectKind.GemValue, basisPoints, (int)gem));
+
+        private static Track LateValue(string slug, string name, GemTypeId gem) => Value(slug, name, gem, 300);
 
         private static Track AllValue(string slug, string name, int basisPoints) =>
             new Track(slug, name, new FacetEffect(FacetEffectKind.AllGemValue, basisPoints));
@@ -273,12 +338,12 @@ namespace StealEveryGem.PlayableCore
 
         private static FacetStoneDefinition VaultStone(string slug, string name, int budget, ToolId? requiredTool, params Track[] tracks)
         {
-            return BuildStone(FacetBoardId.Vault, slug, name, VaultStoneFacetCount, budget, 0, requiredTool, tracks);
+            return Stone(FacetBoardId.Vault, slug, name, VaultStoneFacetCount, budget, requiredTool, tracks);
         }
 
-        private static FacetStoneDefinition ReservedStone(FacetBoardId board, string slug, string name, int count, int budget, int capstoneCost = 0)
+        private static FacetStoneDefinition Stone(FacetBoardId board, string slug, string name, int count, int budget, ToolId? requiredTool, params Track[] tracks)
         {
-            return BuildStone(board, slug, name, count, budget, capstoneCost, null, null);
+            return BuildStone(board, slug, name, count, budget, 0, requiredTool, tracks);
         }
 
         private static FacetStoneDefinition BuildStone(
@@ -289,7 +354,8 @@ namespace StealEveryGem.PlayableCore
             int budget,
             int capstoneCost,
             ToolId? requiredTool,
-            Track[]? tracks)
+            Track[] tracks,
+            Track? capstone = null)
         {
             string stoneId = board.ToString().ToLowerInvariant() + "." + slug;
             int[] costs = SplitBudget(count, budget, capstoneCost);
@@ -297,25 +363,12 @@ namespace StealEveryGem.PlayableCore
             var stone = new FacetStoneDefinition(stoneId, name, StoneList.Count, board, requiredTool, facets);
             for (int i = 0; i < count; i++)
             {
-                string id;
-                string displayName;
-                FacetEffect effect;
-                if (tracks != null)
-                {
-                    Track track = tracks[i % FacetsPerRing];
-                    int rank = i / FacetsPerRing;
-                    id = $"{stoneId}.{track.Slug}.{rank + 1}";
-                    displayName = $"{track.Name} {RankNames[rank]}";
-                    effect = track.Effect;
-                }
-                else
-                {
-                    id = $"{stoneId}.cut.{i + 1}";
-                    displayName = $"{name} {i + 1}";
-                    effect = default;
-                }
-
-                var facet = new FacetDefinition(id, displayName, FacetList.Count, i, (ulong)costs[i], effect, stone);
+                bool isCapstone = capstone.HasValue && i == count - 1;
+                Track track = isCapstone ? capstone!.Value : tracks[i % FacetsPerRing];
+                int rank = isCapstone ? 0 : i / FacetsPerRing;
+                string id = $"{stoneId}.{track.Slug}.{rank + 1}";
+                string displayName = isCapstone ? track.Name : $"{track.Name} {RankNames[rank]}";
+                var facet = new FacetDefinition(id, displayName, FacetList.Count, i, (ulong)costs[i], track.Effect, stone);
                 facets[i] = facet;
                 FacetList.Add(facet);
                 FacetsById.Add(id, facet);

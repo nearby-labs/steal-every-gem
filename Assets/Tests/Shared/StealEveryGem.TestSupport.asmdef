@@ -1,0 +1,14 @@
+{
+  "name": "StealEveryGem.TestSupport",
+  "rootNamespace": "StealEveryGem.TestSupport",
+  "references": [
+    "StealEveryGem.Runtime"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "autoReferenced": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "noEngineReferences": false
+}

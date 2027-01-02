@@ -24,6 +24,7 @@ namespace StealEveryGem.VerticalSlice
         private const double FixedStepSeconds = 1.0 / GameSimulation.FixedTicksPerSecond;
 
         private static readonly Vector3 PlayerSpawnPosition = new Vector3(0f, 0.08f, 10.65f);
+        private const float DescentInteractionRadius = 2.1f;
         private static readonly string[] HotbarIds =
         {
             SpikeToolIds.Hands,
@@ -752,7 +753,7 @@ namespace StealEveryGem.VerticalSlice
             bool bagPurchasePressed = WasKeyPressed(Key.R);
             bool nearFence = IsNear(_vaultLayout.FencePosition, 2.35f);
             bool nearMarket = IsNear(_vaultLayout.MarketPosition + new Vector3(-1.1f, 0f, 0f), 3.4f);
-            bool nearHatch = IsNear(_vaultLayout.HatchPosition, 1.85f);
+            bool nearHatch = IsNear(_vaultLayout.DescentRopePosition, DescentInteractionRadius);
 
             if (nearHatch && interactPressed)
             {
@@ -793,6 +794,20 @@ namespace StealEveryGem.VerticalSlice
             return IsNear(_vaultLayout.FacetsPosition + new Vector3(1.1f, 0f, 0f), 3.4f);
         }
 
+        private ulong UnfencedGemsInCurrentChamber()
+        {
+            ChamberDefinition chamber = GemCatalog.GetChamber(_simulation.CurrentChamber);
+            ulong fenced = _simulation.Economy.FencedTotalForChamber(_simulation.CurrentChamber);
+            return fenced >= chamber.TotalGems ? 0UL : chamber.TotalGems - fenced;
+        }
+
+        private bool IsHeistComplete()
+        {
+            return _simulation.Economy.IsChamberFenced(ChamberId.Vault)
+                && _simulation.Economy.IsChamberFenced(ChamberId.Strongroom)
+                && _simulation.Economy.IsChamberFenced(ChamberId.Hoard);
+        }
+
         private void TryDescendChamber()
         {
             if (_simulation.CurrentChamber == ChamberId.Hoard)
@@ -805,7 +820,7 @@ namespace StealEveryGem.VerticalSlice
             ChamberDefinition chamber = GemCatalog.GetChamber(_simulation.CurrentChamber);
             if (!_simulation.IsHatchOpen(_simulation.CurrentChamber))
             {
-                ulong remaining = _simulation.Vault.Remaining(_simulation.CurrentChamber);
+                ulong remaining = UnfencedGemsInCurrentChamber();
                 ShowStatus($"Hatch sealed — fence {remaining:N0} more {chamber.DisplayName} gems.", 3.2f);
                 _composition.NotifyDenied();
                 return;
@@ -829,7 +844,7 @@ namespace StealEveryGem.VerticalSlice
                 YawDegrees = 180f,
                 PitchDegrees = -5f
             });
-            ShowStatus($"Descended into {destination.DisplayName.ToUpperInvariant()} — {destination.TotalGems:N0} gems below.", 5.5f);
+            ShowStatus($"Descended into {destination.DisplayName.ToUpperInvariant()} — {destination.TotalGems:N0} gems below. New FACETS board unlocked.", 5.5f);
             _composition.NotifyDescend(_simulation.CurrentChamber);
             SaveGame(false);
         }
@@ -913,7 +928,9 @@ namespace StealEveryGem.VerticalSlice
             }
 
             ShowStatus($"Fenced {VerticalSliceHudPresenter.FormatMoney(receipt.TotalCents)}", 3.2f);
-            bool hatchOpened = _simulation.IsHatchOpen(_simulation.CurrentChamber);
+            bool hatchOpened = _simulation.CurrentChamber == ChamberId.Hoard
+                ? IsHeistComplete()
+                : _simulation.IsHatchOpen(_simulation.CurrentChamber);
             _composition.NotifyFenced(receipt, fencedGemCount, hatchOpened, _simulation.CurrentChamber);
             SaveGame(false);
         }
@@ -1222,7 +1239,7 @@ namespace StealEveryGem.VerticalSlice
             bool nearFence = _player != null && IsNear(_vaultLayout.FencePosition, 2.35f);
             bool nearMarket = _player != null && IsNear(_vaultLayout.MarketPosition + new Vector3(-1.1f, 0f, 0f), 3.4f);
             bool nearFacets = _player != null && IsNearFacets();
-            bool nearHatch = _player != null && IsNear(_vaultLayout.HatchPosition, 1.85f);
+            bool nearHatch = _player != null && IsNear(_vaultLayout.DescentRopePosition, DescentInteractionRadius);
             VerticalSliceHudState state = _composition.HudPresenter.BuildState(
                 _simulation,
                 new VerticalSliceHudContext(nearFence, nearMarket, _digTargetValid, Time.unscaledTime, nearFacets, nearHatch));
@@ -1334,7 +1351,7 @@ namespace StealEveryGem.VerticalSlice
 
         private void DrawCompletionOverlay()
         {
-            if (!_simulation.IsHatchOpen(ChamberId.Hoard))
+            if (!IsHeistComplete())
             {
                 return;
             }
