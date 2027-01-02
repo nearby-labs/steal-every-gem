@@ -230,7 +230,7 @@ namespace StealEveryGem.PlayableCore
 
         public int GetBagCapacityBasisPoints()
         {
-            return Math.Clamp(bagCapacityBasisPoints + facets.BagCapacityBonusBasisPoints, 10_000, 20_000);
+            return bagCapacityBasisPoints + facets.BagCapacityBonusBasisPoints;
         }
 
         public ulong FencedTotalForChamber(ChamberId chamber)
