@@ -32,6 +32,7 @@ namespace StealEveryGem.PlayableCore
         public ulong[] VaultRemaining { get; set; } = Array.Empty<ulong>();
         public ulong[] StrongroomRemaining { get; set; } = Array.Empty<ulong>();
         public ulong[] HoardRemaining { get; set; } = Array.Empty<ulong>();
+        public long[] VisualCellRemaining { get; set; } = Array.Empty<long>();
         public PlayerSaveTransform? PlayerTransform { get; set; }
     }
 
@@ -48,6 +49,11 @@ namespace StealEveryGem.PlayableCore
         }
 
         public static string CaptureJson(GameSimulation simulation, PlayerSaveTransform? playerTransform)
+        {
+            return CaptureJson(simulation, playerTransform, null);
+        }
+
+        public static string CaptureJson(GameSimulation simulation, PlayerSaveTransform? playerTransform, long[]? visualCellRemaining)
         {
             if (simulation == null)
             {
@@ -79,6 +85,7 @@ namespace StealEveryGem.PlayableCore
                 VaultRemaining = simulation.Vault.Snapshot(ChamberId.Vault).ToArray(),
                 StrongroomRemaining = simulation.Vault.Snapshot(ChamberId.Strongroom).ToArray(),
                 HoardRemaining = simulation.Vault.Snapshot(ChamberId.Hoard).ToArray(),
+                VisualCellRemaining = visualCellRemaining != null ? (long[])visualCellRemaining.Clone() : Array.Empty<long>(),
                 PlayerTransform = playerTransform,
             };
 

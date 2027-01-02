@@ -710,7 +710,10 @@ namespace StealEveryGem.VerticalSlice
             try
             {
                 string temporaryPath = SaveFilePath + ".tmp";
-                File.WriteAllText(temporaryPath, SaveGameSerializer.CaptureJson(_simulation, CapturePlayerTransform()));
+                long[] visualCellRemaining = _gemRenderer != null && _gemRenderer.DensityField != null
+                    ? _gemRenderer.DensityField.CreateRemainingCountSnapshot()
+                    : Array.Empty<long>();
+                File.WriteAllText(temporaryPath, SaveGameSerializer.CaptureJson(_simulation, CapturePlayerTransform(), visualCellRemaining));
                 File.Move(temporaryPath, SaveFilePath, true);
                 if (announce)
                 {
@@ -751,7 +754,7 @@ namespace StealEveryGem.VerticalSlice
                 }
 
                 SyncHotbarToEconomy();
-                RebuildVisualFieldForLoadedProgress();
+                RebuildVisualFieldForLoadedProgress(saveData.VisualCellRemaining);
                 _simulationAccumulatorSeconds = 0d;
                 _wasBagFull = _simulation.Economy.IsBagFull;
                 ShowStatus("Saved heist loaded.", 2.8f);
@@ -870,9 +873,29 @@ namespace StealEveryGem.VerticalSlice
             }
         }
 
-        private void RebuildVisualFieldForLoadedProgress()
+        private void RebuildVisualFieldForLoadedProgress(long[] visualCellRemaining)
         {
             _gemRenderer.RebuildFromSettings();
+            bool restoredExactCells = false;
+            if (visualCellRemaining.Length > 0)
+            {
+                try
+                {
+                    _gemRenderer.DensityField.RestoreRemainingCounts(visualCellRemaining);
+                    restoredExactCells = true;
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"Exact visual gem-cell save data was incompatible and will be approximated: {ex.Message}");
+                }
+            }
+
+            if (restoredExactCells)
+            {
+                _gemRenderer.MarkAllChunksDirty();
+                return;
+            }
+
             ulong extracted = Math.Min(_simulation.LifetimeExtractedGems, 1_000_000UL);
             if (extracted > 0)
             {

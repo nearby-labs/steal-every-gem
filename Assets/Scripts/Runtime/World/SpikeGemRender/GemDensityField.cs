@@ -310,6 +310,58 @@ namespace StealEveryGem.World.SpikeGemRender
             return new GemDensityFieldSnapshot(Settings, chunks);
         }
 
+        public long[] CreateRemainingCountSnapshot()
+        {
+            GemChunkCoord[] coords = GetChunkCoordsSorted();
+            int cellsPerChunk = Settings.CellsPerChunk * Settings.CellsPerChunk;
+            var counts = new long[coords.Length * cellsPerChunk];
+            var writeIndex = 0;
+            for (var chunkIndex = 0; chunkIndex < coords.Length; chunkIndex++)
+            {
+                GemDensityChunk chunk = _chunks[coords[chunkIndex]];
+                for (var cellIndex = 0; cellIndex < cellsPerChunk; cellIndex++)
+                {
+                    counts[writeIndex++] = chunk.GetCell(cellIndex).RemainingCount;
+                }
+            }
+
+            return counts;
+        }
+
+        public void RestoreRemainingCounts(long[] counts)
+        {
+            if (counts == null)
+            {
+                throw new ArgumentNullException(nameof(counts));
+            }
+
+            GemChunkCoord[] coords = GetChunkCoordsSorted();
+            int cellsPerChunk = Settings.CellsPerChunk * Settings.CellsPerChunk;
+            int expectedCount = coords.Length * cellsPerChunk;
+            if (counts.Length != expectedCount)
+            {
+                throw new ArgumentException($"Density save has {counts.Length} cells instead of {expectedCount}.", nameof(counts));
+            }
+
+            var readIndex = 0;
+            long remainingTotal = 0L;
+            for (var chunkIndex = 0; chunkIndex < coords.Length; chunkIndex++)
+            {
+                GemDensityChunk chunk = _chunks[coords[chunkIndex]];
+                for (var cellIndex = 0; cellIndex < cellsPerChunk; cellIndex++)
+                {
+                    long remaining = counts[readIndex++];
+                    chunk.RestoreCellRemaining(cellIndex, remaining);
+                    remainingTotal += remaining;
+                }
+
+                chunk.RecountTotals();
+                chunk.MarkExcavated();
+            }
+
+            _remainingCount = remainingTotal;
+        }
+
         public void RestoreSnapshot(GemDensityFieldSnapshot snapshot)
         {
             if (snapshot == null)

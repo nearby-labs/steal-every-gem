@@ -57,6 +57,23 @@ namespace StealEveryGem.World.SpikeGemRender
             return removed;
         }
 
+        internal void RestoreCellRemaining(int index, long remainingCount)
+        {
+            if (index < 0 || index >= _cells.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index));
+            }
+
+            GemDepositCell cell = _cells[index];
+            if (remainingCount < 0 || remainingCount > cell.InitialCount)
+            {
+                throw new ArgumentOutOfRangeException(nameof(remainingCount), "Cell remaining count must stay within its initial count.");
+            }
+
+            cell.RemainingCount = remainingCount;
+            _cells[index] = cell;
+        }
+
         internal void MarkExcavated()
         {
             Version++;
