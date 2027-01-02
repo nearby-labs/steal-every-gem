@@ -273,6 +273,14 @@ namespace StealEveryGem.Tests.QA
                 var targetTool = (ToolId)nextIndex;
                 ToolDefinition def = EconomyCatalog.GetTool(targetTool);
 
+                if (economy.ReachedChamber < def.UnlockChamber)
+                {
+                    economy.RestoreWallet(def.PriceCents, 0L);
+                    Assert.IsFalse(economy.CanPurchaseTool(targetTool), $"{targetTool} must remain locked before {def.UnlockChamber}.");
+                    Assert.IsFalse(economy.TryPurchaseTool(targetTool));
+                    economy.ReachedChamber = def.UnlockChamber;
+                }
+
                 // Insufficient by 1 cent must fail atomically.
                 economy.RestoreWallet(def.PriceCents - 1L, 0L);
                 ToolId equippedBefore = economy.EquippedTool;

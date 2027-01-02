@@ -35,7 +35,7 @@ namespace StealEveryGem.Tests.PlayableCore
         {
             foreach (FacetDefinition facet in VaultBoard.Stones.SelectMany(stone => stone.Facets))
             {
-                Assert.AreNotEqual(FacetEffectKind.Reserved, facet.Effect.Kind, facet.Id);
+                Assert.IsTrue(Enum.IsDefined(typeof(FacetEffectKind), facet.Effect.Kind), facet.Id);
                 Assert.Greater(facet.Effect.BasisPoints, 0, facet.Id);
                 if (facet.Ring == 0)
                 {
@@ -205,7 +205,7 @@ namespace StealEveryGem.Tests.PlayableCore
         [Test]
         public void SaveJson_RoundTripsCutsAndDoesNotStackBonusesOnReload()
         {
-            GameSimulation simulation = CreateSimulation(360);
+            GameSimulation simulation = CreateSimulation(360, lifetimeCarats: 360);
             foreach (FacetDefinition facet in VaultBoard.Stones.SelectMany(stone => stone.Facets).Where(facet => facet.Ring < 2))
             {
                 Assert.IsTrue(simulation.TryCutFacet(facet));
@@ -236,12 +236,14 @@ namespace StealEveryGem.Tests.PlayableCore
         [TestCase("vault.hands.missing.1")]
         [TestCase("vault.hands.firm-grip.2")]
         [TestCase("vault.bucket.wide-rim.1")]
-        [TestCase("strongroom.lance.cut.1")]
+        [TestCase("strongroom.intakes.deep-intake.1")]
+        [TestCase("hoard.swarm.gathering.1")]
         [TestCase("vault.hands.firm-grip.1", "vault.hands.firm-grip.1")]
         public void Restore_RejectsImpossibleCuts(params string[] ids)
         {
             GameSaveData data = JsonSerializer.Deserialize<GameSaveData>(SaveGameSerializer.CaptureJson(new GameSimulation()));
             data.CutFacetIds = ids;
+            data.LifetimeCaratsEarned = 800;
             Assert.Throws<InvalidOperationException>(() => SaveGameSerializer.Restore(data));
         }
 
@@ -290,10 +292,11 @@ namespace StealEveryGem.Tests.PlayableCore
             return facet;
         }
 
-        private static GameSimulation CreateSimulation(ulong carats, bool ownAllTools = true)
+        private static GameSimulation CreateSimulation(ulong carats, bool ownAllTools = true, ulong lifetimeCarats = 0)
         {
             GameSaveData data = JsonSerializer.Deserialize<GameSaveData>(SaveGameSerializer.CaptureJson(new GameSimulation()));
             data.CaratBalance = carats;
+            data.LifetimeCaratsEarned = lifetimeCarats;
             if (ownAllTools)
             {
                 data.OwnedTools = Enumerable.Repeat(true, EconomyCatalog.ToolCount).ToArray();

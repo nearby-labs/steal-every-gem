@@ -34,6 +34,8 @@ namespace StealEveryGem.PlayableCore
         public ulong[] StrongroomRemaining { get; set; } = Array.Empty<ulong>();
         public ulong[] HoardRemaining { get; set; } = Array.Empty<ulong>();
         public long[] VisualCellRemaining { get; set; } = Array.Empty<long>();
+        public int VisualCellChamber { get; set; } = -1;
+        public ulong VisualCellTotalVirtualGems { get; set; }
         public long[] BurstAccumulatorMicroGems { get; set; } = Array.Empty<long>();
         public long[] NextBurstUseMicroseconds { get; set; } = Array.Empty<long>();
         public PlayerSaveTransform? PlayerTransform { get; set; }
@@ -90,6 +92,8 @@ namespace StealEveryGem.PlayableCore
                 StrongroomRemaining = simulation.Vault.Snapshot(ChamberId.Strongroom).ToArray(),
                 HoardRemaining = simulation.Vault.Snapshot(ChamberId.Hoard).ToArray(),
                 VisualCellRemaining = visualCellRemaining != null ? (long[])visualCellRemaining.Clone() : Array.Empty<long>(),
+                VisualCellChamber = visualCellRemaining is { Length: > 0 } ? (int)simulation.CurrentChamber : -1,
+                VisualCellTotalVirtualGems = visualCellRemaining is { Length: > 0 } ? GemCatalog.GetChamber(simulation.CurrentChamber).TotalGems : 0UL,
                 BurstAccumulatorMicroGems = simulation.SnapshotBurstAccumulatorMicroGems(),
                 NextBurstUseMicroseconds = simulation.SnapshotNextBurstUseMicroseconds(),
                 PlayerTransform = playerTransform,
@@ -127,6 +131,9 @@ namespace StealEveryGem.PlayableCore
                 throw new InvalidOperationException($"Invalid tool id {data.EquippedTool}.");
             }
 
+            ValidateOptionalBurstArray(data.BurstAccumulatorMicroGems, nameof(data.BurstAccumulatorMicroGems));
+            ValidateOptionalBurstArray(data.NextBurstUseMicroseconds, nameof(data.NextBurstUseMicroseconds));
+
             var simulation = new GameSimulation();
             simulation.RestoreProgression(
                 (ChamberId)data.CurrentChamber,
@@ -141,13 +148,19 @@ namespace StealEveryGem.PlayableCore
 
             simulation.Economy.RestoreWallet(data.WalletCents, data.LifetimeFencedCents);
             simulation.Economy.RestoreProgress(data.BagIndex, data.OwnedTools, (ToolId)data.EquippedTool);
-            simulation.Facets.Restore(data.CutFacetIds ?? Array.Empty<string>(), simulation.Economy);
+            simulation.Facets.Restore(
+                data.CutFacetIds ?? Array.Empty<string>(),
+                simulation.Economy,
+                simulation.CurrentChamber,
+                simulation.LifetimeCaratsEarned);
             simulation.Economy.BagCounts.LoadArray(data.BagCounts);
             simulation.Economy.FencedCounts.LoadArray(data.FencedCounts);
 
             RestoreChamber(simulation, ChamberId.Vault, data.VaultRemaining);
             RestoreChamber(simulation, ChamberId.Strongroom, data.StrongroomRemaining);
             RestoreChamber(simulation, ChamberId.Hoard, data.HoardRemaining);
+            ValidateRestoredProgression(simulation);
+            ValidateVisualSnapshotMetadata(data);
             return simulation;
         }
 
@@ -155,7 +168,94 @@ namespace StealEveryGem.PlayableCore
         {
             var set = new GemCountSet();
             set.LoadArray(counts);
+            ValidateChamberCounts(chamber, set);
             simulation.Vault.Restore(chamber, set);
+        }
+
+        private static void ValidateChamberCounts(ChamberId chamber, GemCountSet counts)
+        {
+            foreach (GemDefinition definition in GemCatalog.All)
+            {
+                ulong count = counts[definition.Id];
+                if (definition.Chamber != chamber)
+                {
+                    if (count != 0UL)
+                    {
+                        throw new InvalidOperationException($"Gem type {definition.Id} cannot remain in {chamber}.");
+                    }
+
+                    continue;
+                }
+
+                if (count > definition.Count)
+                {
+                    throw new InvalidOperationException($"{chamber} contains {count:N0} {definition.Id}, above its {definition.Count:N0} initial count.");
+                }
+            }
+        }
+
+        private static void ValidateRestoredProgression(GameSimulation simulation)
+        {
+            for (ChamberId chamber = ChamberId.Vault; chamber < simulation.CurrentChamber; chamber++)
+            {
+                if (!simulation.Economy.IsChamberFenced(chamber))
+                {
+                    throw new InvalidOperationException($"Cannot load {simulation.CurrentChamber} before {chamber} is completely fenced.");
+                }
+
+                foreach (GemDefinition layer in GemCatalog.GetChamber(chamber).Layers)
+                {
+                    if (simulation.Vault.Remaining(chamber, layer.Id) != 0UL || simulation.Economy.BagCounts[layer.Id] != 0UL)
+                    {
+                        throw new InvalidOperationException($"Fenced chamber {chamber} contains duplicated unfenced {layer.Id} gems.");
+                    }
+                }
+            }
+        }
+
+        private static void ValidateVisualSnapshotMetadata(GameSaveData data)
+        {
+            if (data.VisualCellRemaining == null || data.VisualCellRemaining.Length == 0)
+            {
+                return;
+            }
+
+            var currentChamber = (ChamberId)data.CurrentChamber;
+            if (data.VisualCellChamber >= 0)
+            {
+                if (!Enum.IsDefined(typeof(ChamberId), data.VisualCellChamber))
+                {
+                    throw new InvalidOperationException($"Invalid visual-cell chamber id {data.VisualCellChamber}.");
+                }
+
+                if ((ChamberId)data.VisualCellChamber != currentChamber)
+                {
+                    throw new InvalidOperationException("Visual-cell state belongs to a different chamber.");
+                }
+
+                ulong expectedTotal = GemCatalog.GetChamber(currentChamber).TotalGems;
+                if (data.VisualCellTotalVirtualGems != expectedTotal)
+                {
+                    throw new InvalidOperationException("Visual-cell state does not match the chamber gem population.");
+                }
+
+                return;
+            }
+
+            if (currentChamber != ChamberId.Vault)
+            {
+                throw new InvalidOperationException("Legacy visual-cell state is only valid for the Vault chamber.");
+            }
+        }
+
+        private static void ValidateOptionalBurstArray(long[]? values, string name)
+        {
+            if (values == null || values.Length == 0 || values.Length == EconomyCatalog.ToolCount)
+            {
+                return;
+            }
+
+            throw new InvalidOperationException($"{name} must be empty for a legacy save or contain exactly {EconomyCatalog.ToolCount} entries.");
         }
     }
 }

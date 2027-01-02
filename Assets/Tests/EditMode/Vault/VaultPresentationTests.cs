@@ -75,6 +75,22 @@ namespace StealEveryGem.Tests.Vault
             }
         }
 
+        [Test]
+        public void Dressing_LeavesRopeAnchorClear()
+        {
+            const float clearance = 1f;
+            VaultDressingGeometry geometry = VaultDressingGeometry.Build(definition, Stations);
+            foreach (VaultSurface surface in geometry.Surfaces)
+            {
+                foreach (Vector3 vertex in geometry.GetBuilder(surface).Vertices)
+                {
+                    float planDistance = Vector2.Distance(new Vector2(vertex.x, vertex.z), definition.ropeAnchorOffset);
+                    bool blocking = vertex.y > 0.05f && vertex.y < 1.95f && planDistance < clearance;
+                    Assert.IsFalse(blocking, $"{surface} crowds the rope anchor at {vertex}");
+                }
+            }
+        }
+
         [TestCase(true, 8)]
         [TestCase(false, 4)]
         public void Build_KeepsLightAndRendererBudget(bool hardware, int maxLocalLightsWithStations)

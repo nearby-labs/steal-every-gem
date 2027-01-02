@@ -1,0 +1,14 @@
+{
+  "name": "StealEveryGem.Cinematic",
+  "rootNamespace": "StealEveryGem.Cinematic",
+  "references": [
+    "StealEveryGem.Runtime",
+    "UnityEngine.UI"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "autoReferenced": true,
+  "overrideReferences": false,
+  "noEngineReferences": false
+}

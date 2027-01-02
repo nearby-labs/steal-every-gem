@@ -150,7 +150,7 @@ namespace StealEveryGem.VerticalSlice
                 bool selected = ReferenceEquals(board, _selection.Board);
                 Rect tab = TabRect(i);
                 VerticalSliceGameController.DrawPanel(ToScreen(tab), selected ? new Color(0.16f, 0.3f, 0.42f) : new Color(0.03f, 0.05f, 0.08f));
-                Label(tab, board.IsPlayable ? board.DisplayName : board.DisplayName + " · LOCKED", 17, selected ? Ink : Muted, TextAnchor.MiddleCenter);
+                Label(tab, FacetLabels.Tab(simulation, board), 17, selected ? Ink : Muted, TextAnchor.MiddleCenter);
             }
 
             for (int stone = 0; stone < _selection.Board.Stones.Count; stone++)
@@ -170,17 +170,18 @@ namespace StealEveryGem.VerticalSlice
         private void DrawStone(GameSimulation simulation, int stoneIndex)
         {
             FacetStoneDefinition stone = _selection.Board.Stones[stoneIndex];
-            Color color = StoneColors[stoneIndex % StoneColors.Length];
+            bool boardLocked = !simulation.IsFacetBoardUnlocked(_selection.Board);
+            Color color = boardLocked ? Muted : StoneColors[stoneIndex % StoneColors.Length];
             Rect card = StoneRect(stoneIndex);
             VerticalSliceGameController.DrawSolid(ToScreen(card), new Color(0.022f, 0.035f, 0.055f));
             VerticalSliceGameController.DrawSolid(ToScreen(new Rect(card.x, card.y, card.width, 4f)), color);
 
-            bool toolLocked = stone.RequiredTool.HasValue && !simulation.Economy.OwnsTool(stone.RequiredTool.Value);
-            Label(new Rect(card.x + 12f, card.y + 8f, 190f, 30f), stone.DisplayName, 18, Ink, TextAnchor.MiddleLeft);
+            string stoneLock = FacetLabels.StoneLock(simulation, stone);
+            Label(new Rect(card.x + 12f, card.y + 8f, 190f, 30f), stone.DisplayName, 18, boardLocked ? Muted : Ink, TextAnchor.MiddleLeft);
             Label(new Rect(card.xMax - 92f, card.y + 8f, 80f, 30f), $"{simulation.Facets.CutsInStone(stone)}/{stone.Facets.Count}", 18, color, TextAnchor.MiddleRight);
-            if (toolLocked)
+            if (stoneLock.Length > 0)
             {
-                Label(new Rect(card.x + 12f, card.y + 34f, 266f, 22f), "BUY AT BLACK MARKET", 13, Gold, TextAnchor.MiddleLeft);
+                Label(new Rect(card.x + 12f, card.y + 34f, 266f, 22f), stoneLock, 13, Gold, TextAnchor.MiddleLeft);
             }
 
             foreach (FacetDefinition facet in stone.Facets)
@@ -215,6 +216,9 @@ namespace StealEveryGem.VerticalSlice
                     VerticalSliceGameController.DrawSolid(ToScreen(Inset(socket, 2f)), well);
                     Label(socket, facet.CostCarats.ToString(), 15, Muted, TextAnchor.MiddleCenter);
                     break;
+                case FacetStatus.BoardLocked:
+                    VerticalSliceGameController.DrawSolid(ToScreen(new Rect(socket.x + 8f, socket.center.y - 2f, socket.width - 16f, 4f)), dim);
+                    break;
                 default:
                     VerticalSliceGameController.DrawSolid(ToScreen(Inset(socket, 13f)), dim);
                     break;
@@ -235,15 +239,7 @@ namespace StealEveryGem.VerticalSlice
                 Muted,
                 TextAnchor.MiddleLeft);
 
-            string action = status switch
-            {
-                FacetStatus.Cut => "CUT",
-                FacetStatus.Available => $"CUT FOR {facet.CostCarats} CT",
-                FacetStatus.NeedsCarats => $"NEED {facet.CostCarats - simulation.CaratBalance} MORE CT",
-                FacetStatus.RingLocked => $"CUT {facet.RequiredStoneCuts - simulation.Facets.CutsInStone(facet.Stone)} MORE HERE FIRST",
-                FacetStatus.ToolLocked => "BUY THE TOOL FIRST",
-                _ => "BOARD LOCKED",
-            };
+            string action = FacetLabels.Action(simulation, facet);
             bool available = status == FacetStatus.Available;
             VerticalSliceGameController.DrawPanel(ToScreen(CutButtonRect), available ? new Color(0.62f, 0.4f, 0.05f) : new Color(0.06f, 0.08f, 0.11f));
             Label(CutButtonRect, action, 20, available ? Color.white : Muted, TextAnchor.MiddleCenter);
@@ -252,11 +248,6 @@ namespace StealEveryGem.VerticalSlice
         private static string DescribeEffect(GameSimulation simulation, FacetDefinition facet, FacetStatus status)
         {
             FacetEffect effect = facet.Effect;
-            if (effect.Kind == FacetEffectKind.Reserved)
-            {
-                return "Not available yet.";
-            }
-
             string subject = effect.Kind switch
             {
                 FacetEffectKind.ToolOutput => $"{EconomyCatalog.GetTool(effect.Tool).DisplayName} gems per {(EconomyCatalog.GetTool(effect.Tool).UseMode == ToolUseMode.Click ? "use" : "second")}",
@@ -269,9 +260,10 @@ namespace StealEveryGem.VerticalSlice
             };
             string sign = effect.Kind == FacetEffectKind.ToolRecharge ? "-" : "+";
             int current = simulation.Facets.CurrentBasisPoints(effect);
+            string note = FacetLabels.IsSoldOut(simulation, effect) ? "  (all of these gems are already sold)" : string.Empty;
             return status == FacetStatus.Cut
-                ? $"{subject}: now {sign}{current / 100m:0.##}% in total"
-                : $"{subject}: {sign}{current / 100m:0.##}%  →  {sign}{(current + effect.BasisPoints) / 100m:0.##}%";
+                ? $"{subject}: now {sign}{current / 100m:0.##}% in total{note}"
+                : $"{subject}: {sign}{current / 100m:0.##}%  →  {sign}{(current + effect.BasisPoints) / 100m:0.##}%{note}";
         }
 
         private void Label(Rect rect, string text, int size, Color color, TextAnchor anchor)
