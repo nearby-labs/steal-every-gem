@@ -114,6 +114,55 @@ namespace StealEveryGem.World.SpikeGemRender
             return CalculateLayerTotals(true);
         }
 
+        public bool HasAvailableGemsInCircle(Vector3 center, float radius)
+        {
+            if (radius <= 0f)
+            {
+                throw new ArgumentOutOfRangeException(nameof(radius), "Excavation radius must be positive.");
+            }
+
+            if (_remainingCount == 0)
+            {
+                return false;
+            }
+
+            var center2 = new Vector2(center.x, center.z);
+            var minChunkX = ClampChunkX((int)Math.Floor((center.x - radius - Settings.OriginX) / Settings.ChunkSize));
+            var maxChunkX = ClampChunkX((int)Math.Floor((center.x + radius - Settings.OriginX) / Settings.ChunkSize));
+            var minChunkZ = ClampChunkZ((int)Math.Floor((center.z - radius - Settings.OriginZ) / Settings.ChunkSize));
+            var maxChunkZ = ClampChunkZ((int)Math.Floor((center.z + radius - Settings.OriginZ) / Settings.ChunkSize));
+            var halfCell = Settings.CellSize * 0.5f;
+
+            for (var chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++)
+            {
+                for (var chunkX = minChunkX; chunkX <= maxChunkX; chunkX++)
+                {
+                    var coord = new GemChunkCoord(chunkX, chunkZ);
+                    if (!_chunks.TryGetValue(coord, out var chunk) || chunk.RemainingCount <= 0)
+                    {
+                        continue;
+                    }
+
+                    for (var cellIndex = 0; cellIndex < chunk.CellCount; cellIndex++)
+                    {
+                        var cell = chunk.GetCell(cellIndex);
+                        if (cell.RemainingCount <= 0)
+                        {
+                            continue;
+                        }
+
+                        var cellCenter = GetCellWorldCenter(coord, cellIndex);
+                        if (GemDensityMath.CircleCellOverlap01(center2, radius, cellCenter, halfCell) > 0f)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
         public GemExcavationResult ExcavateCircle(Vector3 center, float radius, long requestedCount)
         {
             if (radius <= 0f)

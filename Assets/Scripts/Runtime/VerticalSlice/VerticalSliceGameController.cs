@@ -474,10 +474,23 @@ namespace StealEveryGem.VerticalSlice
             _digTargetValid = true;
         }
 
+        private float GetDigRadius()
+        {
+            int power = EconomyCatalog.GetTool(_simulation.Economy.EquippedTool).Power;
+            return 0.72f + Mathf.Min(power, 10) * 0.105f;
+        }
+
+        private bool HasGemsAtDigTarget()
+        {
+            return _digTargetValid
+                && _gemRenderer != null
+                && _gemRenderer.HasAvailableGems(_digTarget, GetDigRadius());
+        }
+
         private void AdvanceSimulation(float deltaTime)
         {
             bool wantsDig = Mouse.current != null && Mouse.current.leftButton.isPressed && Cursor.lockState == CursorLockMode.Locked;
-            bool canDig = wantsDig && _digTargetValid && !_simulation.Economy.IsBagFull && !_simulation.Vault.IsExcavated(_simulation.CurrentChamber);
+            bool canDig = wantsDig && HasGemsAtDigTarget() && !_simulation.Economy.IsBagFull && !_simulation.Vault.IsExcavated(_simulation.CurrentChamber);
             _digging = canDig;
             _simulation.SetToolActive(canDig);
 
@@ -521,8 +534,7 @@ namespace StealEveryGem.VerticalSlice
                 return;
             }
 
-            int power = EconomyCatalog.GetTool(_simulation.Economy.EquippedTool).Power;
-            float radius = 0.72f + Mathf.Min(power, 10) * 0.105f;
+            float radius = GetDigRadius();
             long requested = (long)Math.Min(extracted, 10_000UL);
             _gemRenderer.Excavate(_digTarget, radius, requested);
 

@@ -49,6 +49,12 @@ namespace StealEveryGem.World.SpikeGemRender
         public long RemainingVirtualGems => _densityField != null ? _densityField.RemainingCount : 0L;
         public int RenderedInstanceBudgetPerChunk => visualPlanSettings.MaxInstancesPerChunk;
 
+        public bool HasAvailableGems(Vector3 center, float radius)
+        {
+            EnsureInitialized();
+            return _densityField.HasAvailableGemsInCircle(center, radius);
+        }
+
         private void OnEnable()
         {
             if (generateOnEnable && !_initialized)
