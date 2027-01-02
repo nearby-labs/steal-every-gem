@@ -76,6 +76,26 @@ namespace StealEveryGem.Tests.PlayableCore
         }
 
         [Test]
+        public void Simulation_ClickCooldownsAndFractionalProgressArePerTool()
+        {
+            var simulation = new GameSimulation();
+            EquipTools(simulation, ToolId.Bucket, 8, ToolId.Bucket, ToolId.Suitcase);
+
+            Assert.AreEqual(7UL, simulation.ExtractBurst());
+            Assert.IsTrue(simulation.Economy.TryEquip(ToolId.Suitcase));
+            Assert.AreEqual(33UL, simulation.ExtractBurst());
+            Assert.IsTrue(simulation.Economy.TryEquip(ToolId.Bucket));
+            Assert.AreEqual(0UL, simulation.ExtractBurst());
+
+            simulation.Tick(25);
+            Assert.AreEqual(8UL, simulation.ExtractBurst());
+
+            simulation.Tick(24);
+            Assert.IsTrue(simulation.Economy.TryEquip(ToolId.Suitcase));
+            Assert.AreEqual(34UL, simulation.ExtractBurst());
+        }
+
+        [Test]
         public void Simulation_HoldToolsExtractContinuously()
         {
             var simulation = new GameSimulation();
@@ -215,10 +235,15 @@ namespace StealEveryGem.Tests.PlayableCore
 
         private static void EquipOnly(GameSimulation simulation, ToolId tool, int bagIndex)
         {
+            EquipTools(simulation, tool, bagIndex, tool);
+        }
+
+        private static void EquipTools(GameSimulation simulation, ToolId equippedTool, int bagIndex, params ToolId[] ownedTools)
+        {
             bool[] ownership = Enumerable.Range(0, EconomyCatalog.ToolCount)
-                .Select(index => index == (int)tool)
+                .Select(index => ownedTools.Contains((ToolId)index))
                 .ToArray();
-            simulation.Economy.RestoreProgress(bagIndex, ownership, tool);
+            simulation.Economy.RestoreProgress(bagIndex, ownership, equippedTool);
         }
     }
 }

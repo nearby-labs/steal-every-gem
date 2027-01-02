@@ -16,8 +16,8 @@ namespace StealEveryGem.PlayableCore
         private const long FixedDeltaMicroseconds = MicrosecondsPerSecond / FixedTicksPerSecond;
         private readonly GemCountSet extractionBuffer = new GemCountSet();
         private long extractionAccumulatorMicroGemTicks;
-        private long burstAccumulatorMicroGems;
-        private long nextBurstUseMicroseconds;
+        private readonly long[] burstAccumulatorMicroGems = new long[EconomyCatalog.ToolCount];
+        private readonly long[] nextBurstUseMicroseconds = new long[EconomyCatalog.ToolCount];
 
         public GameSimulation()
         {
@@ -36,7 +36,7 @@ namespace StealEveryGem.PlayableCore
         public ulong CaratProgressGems { get; private set; }
         public int DiggingCaratBonusBasisPoints { get; private set; }
         public bool ToolActive { get; private set; }
-        public long MicrosecondsUntilNextBurstUse => Math.Max(0L, nextBurstUseMicroseconds - ElapsedMicroseconds);
+        public long MicrosecondsUntilNextBurstUse => Math.Max(0L, nextBurstUseMicroseconds[(int)Economy.EquippedTool] - ElapsedMicroseconds);
 
         public ulong CurrentCaratThreshold
         {
@@ -152,8 +152,8 @@ namespace StealEveryGem.PlayableCore
             CaratProgressGems = caratProgressGems;
             DiggingCaratBonusBasisPoints = Math.Clamp(diggingCaratBonusBasisPoints, 0, 20_000);
             extractionAccumulatorMicroGemTicks = 0;
-            burstAccumulatorMicroGems = 0;
-            nextBurstUseMicroseconds = 0;
+            Array.Clear(burstAccumulatorMicroGems, 0, burstAccumulatorMicroGems.Length);
+            Array.Clear(nextBurstUseMicroseconds, 0, nextBurstUseMicroseconds.Length);
         }
 
         private void TickOneFixedStep()
@@ -182,15 +182,16 @@ namespace StealEveryGem.PlayableCore
             }
 
             ToolDefinition tool = EconomyCatalog.GetTool(Economy.EquippedTool);
-            if (tool.UseMode != ToolUseMode.Click || tool.BurstGemCount <= 0 || ElapsedMicroseconds < nextBurstUseMicroseconds)
+            int toolIndex = (int)Economy.EquippedTool;
+            if (tool.UseMode != ToolUseMode.Click || tool.BurstGemCount <= 0 || ElapsedMicroseconds < nextBurstUseMicroseconds[toolIndex])
             {
                 return 0;
             }
 
             int hardnessBasisPoints = GetHardnessBasisPoints(tool, GemCatalog.Get(exposedType.Value));
             long scaledBurstMicroGems = tool.BurstGemCount * MicroGemsPerGem * hardnessBasisPoints / 10_000L;
-            burstAccumulatorMicroGems += scaledBurstMicroGems;
-            ulong wholeGems = (ulong)burstAccumulatorMicroGems / (ulong)MicroGemsPerGem;
+            burstAccumulatorMicroGems[toolIndex] += scaledBurstMicroGems;
+            ulong wholeGems = (ulong)burstAccumulatorMicroGems[toolIndex] / (ulong)MicroGemsPerGem;
             if (wholeGems == 0UL)
             {
                 return 0;
@@ -199,9 +200,9 @@ namespace StealEveryGem.PlayableCore
             ulong extracted = ExtractMaximum(wholeGems);
             if (extracted > 0UL)
             {
-                nextBurstUseMicroseconds = ElapsedMicroseconds + (long)(tool.InteractionSeconds * MicrosecondsPerSecond);
-                burstAccumulatorMicroGems = extracted == wholeGems && !Economy.IsBagFull
-                    ? burstAccumulatorMicroGems - (long)extracted * MicroGemsPerGem
+                nextBurstUseMicroseconds[toolIndex] = ElapsedMicroseconds + (long)(tool.InteractionSeconds * MicrosecondsPerSecond);
+                burstAccumulatorMicroGems[toolIndex] = extracted == wholeGems && !Economy.IsBagFull
+                    ? burstAccumulatorMicroGems[toolIndex] - (long)extracted * MicroGemsPerGem
                     : 0L;
             }
 
