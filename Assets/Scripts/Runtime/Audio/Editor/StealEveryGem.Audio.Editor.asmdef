@@ -1,0 +1,14 @@
+{
+  "name": "StealEveryGem.Audio.Editor",
+  "rootNamespace": "StealEveryGem.Audio.Editor",
+  "references": [
+    "StealEveryGem.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "autoReferenced": true,
+  "noEngineReferences": false
+}

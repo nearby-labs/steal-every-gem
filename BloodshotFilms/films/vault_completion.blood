@@ -1,0 +1,291 @@
+/// Vault Completion. The final visible gem enters an original counting aperture, the vault hushes,
+/// and only then does the floor hatch release. This mirrors the fenced-ledger completion rule.
+/// Try --params, then --set zero_ms=1200 or --set hatch_ms=3000.
+namespace bloodshot.vault_completion
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+priv fn p(radius: f32, height: f32) -> bloodshot.Profile3D { bloodshot.profile3d(radius, height) }
+
+priv const DURATION_MS: u64 = 5000
+priv const ZERO_MS: u64 = 1450
+priv const HATCH_MS: u64 = 3200
+priv const REMAINDER_COUNT: i64 = 17
+priv const PALETTE_SEED: i64 = 6503
+priv const EXPOSURE: f64 = 1.14
+
+@derive(Copy)
+priv struct Settings {
+    zero_ms: u64
+    hatch_ms: u64
+    remainder_count: u32
+    palette_seed: u32
+    exposure: f32
+}
+
+priv fn controls(mut params: bloodshot.FilmParams) -> Settings fails { bloodshot.Error } {
+    let zero = params.time_ms(bloodshot.TimeParam {
+        name: "zero_ms", domain: .Edit, default_ms: ZERO_MS, min_ms: 500, max_ms: 3000
+        duration_ms: .Some(950), help: "Moment the final visible gem enters the counting aperture"
+    })?
+    let hatch = params.time_ms(bloodshot.TimeParam {
+        name: "hatch_ms", domain: .Edit, default_ms: HATCH_MS, min_ms: 1800, max_ms: 4500
+        duration_ms: .Some(900), help: "Start of the floor hatch release after the ledger hush"
+    })?
+    let count = params.integer(bloodshot.IntParam {
+        name: "remainder_count", domain: .Sim, initial: REMAINDER_COUNT, min: 0, max: 72
+        unit: "gems", help: "Sparse unfenced remainder before the final count"
+    })?
+    let seed = params.integer(bloodshot.IntParam {
+        name: "palette_seed", domain: .Sim, initial: PALETTE_SEED, min: 1, max: 999999
+        help: "Seed for sparse remainder placement and color variation"
+    })?
+    let exposure = params.float(bloodshot.FloatParam {
+        name: "exposure", domain: .Look, initial: EXPOSURE, min: 0.45, max: 2.4
+        help: "Linear plate exposure multiplier"
+    })?
+    Settings {
+        zero_ms: zero, hatch_ms: hatch, remainder_count: count.to_u32()
+        palette_seed: seed.to_u32(), exposure: exposure.to_f32()
+    }
+}
+
+@derive(Copy)
+pub struct Rig {
+    priv settings: Settings
+    priv gem_round: bloodshot.MeshId
+    priv gem_shard: bloodshot.MeshId
+    priv floor: bloodshot.MeshId
+    priv hatch_ring: bloodshot.MeshId
+    priv aperture: bloodshot.MeshId
+    priv petal: bloodshot.MeshId
+    priv pipework: bloodshot.MeshId
+    priv shell: bloodshot.MeshId
+    priv panel: bloodshot.MeshId
+}
+
+priv fn gem_round_mesh() -> bloodshot.Mesh3D {
+    bloodshot.Mesh3D.lathe([
+        p(0.0, 0.0), p(0.16, 0.025), p(0.31, 0.12), p(0.36, 0.24)
+        p(0.30, 0.36), p(0.18, 0.43), p(0.15, 0.49), p(0.0, 0.49)
+    ], 8)
+}
+
+priv fn gem_shard_mesh() -> bloodshot.Mesh3D {
+    bloodshot.Mesh3D.lathe([
+        p(0.0, 0.0), p(0.12, 0.04), p(0.24, 0.16), p(0.21, 0.35)
+        p(0.13, 0.52), p(0.0, 0.66)
+    ], 6)
+}
+
+priv fn pipework_mesh() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    m.push_tube(v(-2.8, 0.22, -2.7), v(-2.8, 2.85, -2.7), bloodshot.TubeOptions { r0: 0.10, r1: 0.10, segments: 14 })
+    m.push_tube(v(-2.8, 2.85, -2.7), v(-0.72, 2.85, -0.65), bloodshot.TubeOptions { r0: 0.10, r1: 0.08, segments: 14 })
+    m.push_tube(v(2.8, 0.22, -2.7), v(2.8, 2.85, -2.7), bloodshot.TubeOptions { r0: 0.10, r1: 0.10, segments: 14 })
+    m.push_tube(v(2.8, 2.85, -2.7), v(0.72, 2.85, -0.65), bloodshot.TubeOptions { r0: 0.10, r1: 0.08, segments: 14 })
+    m
+}
+
+priv fn palette(index: u32, seed: u32) -> bloodshot.V3 {
+    let n = bloodshot.Noise { seed }
+    let jitter = (n.hash1((index * 7u32) + 19u32) - 0.5) * 0.055
+    let kind = index % 5u32
+    if kind == 0u32 { return v(0.020 + jitter, 0.105 + jitter, 0.430) }
+    if kind == 1u32 { return v(0.008 + jitter, 0.270, 0.115 + jitter) }
+    if kind == 2u32 { return v(0.135 + jitter, 0.045, 0.330 + jitter) }
+    if kind == 3u32 { return v(0.390 + jitter, 0.018, 0.080) }
+    v(0.58 + jitter, 0.72 + jitter, 0.86)
+}
+
+priv fn gem_material(color: bloodshot.V3, transmission: f32) -> bloodshot.Material3D {
+    bloodshot.Material3D {
+        albedo: color, roughness: 0.13, clearcoat: 0.32, coat_roughness: 0.06
+        base_ior: 1.48, ior: 1.52, transmission, transmission_roughness: 0.03
+        sigma_a: v(0.095, 0.040, 0.018), transparent_shadows: true
+    }
+}
+
+priv fn remainder_pose(seed: u32, i: u32) -> bloodshot.Transform3D {
+    let n = bloodshot.Noise { seed }
+    let a = n.hash1((i * 5u32) + 1u32) * std.f32.TAU
+    let radius = 1.65 + 2.35 * n.hash1((i * 5u32) + 2u32)
+    let x = std.f32.cos(a) * radius
+    let z = std.f32.sin(a) * radius
+    let scale = 0.10 + 0.07 * n.hash1((i * 5u32) + 3u32)
+    let yaw = n.hash1((i * 5u32) + 4u32) * std.f32.TAU
+    bloodshot.Transform3D.at(v(x, 0.18, z)).scaled(scale, scale * 1.28, scale).rotated_about(v(0.0, 1.0, 0.0), yaw)
+}
+
+priv fn final_gem_pose(settings: Settings, t_s: f32) -> bloodshot.Transform3D {
+    let start = settings.zero_ms.to_f32() / 1000.0
+    let lift = bloodshot.ease_at(bloodshot.Ease.whip(), ui.clamp01((t_s - start) / 0.95))
+    let yaw = 0.45 + lift * std.f32.TAU * 1.8
+    let scale = 0.34 * (1.0 - 0.68*lift)
+    bloodshot.Transform3D.at(v(0.0, 0.25 + 2.35*lift, 0.0)).scaled(scale, scale * 1.28, scale).rotated_about(v(0.0, 1.0, 0.0), yaw)
+}
+
+priv fn petal_pose(i: u32, open: f32) -> bloodshot.Transform3D {
+    let angle = i.to_f32() * std.f32.TAU / 8.0
+    let radius = 0.58 + open * 2.05
+    let center = v(std.f32.cos(angle) * radius, 0.12 - open * 0.18, std.f32.sin(angle) * radius)
+    bloodshot.Transform3D.at(center).rotated_about(v(0.0, 1.0, 0.0), angle + open * 0.36)
+}
+
+priv fn camera(t_s: f32) -> bloodshot.Camera3D {
+    let u = bloodshot.ease_at(bloodshot.Ease.whip(), ui.clamp01(t_s / 4.8))
+    let eye = v(-3.55 + 0.55*u, 2.65 - 0.30*u, 4.90 - 0.80*u)
+    let aim = v(0.0, 0.58 - 0.30*u, 0.0)
+    let distance = aim.sub(eye).length()
+    bloodshot.Camera3D.photograph(eye, aim, distance, 0.024, 0.036, 5.2)
+}
+
+priv fn expose(r: Rig, mut s: bloodshot.Scene3D, open_cam: bloodshot.Camera3D, close_cam: bloodshot.Camera3D, t_ns: u64, t_s: f32) {
+    s.begin_shutter(open_cam, close_cam, bloodshot.Trace3D {
+        spp: 24u32, bounces: 5u32, sample_key: .Some(6503u64)
+        denoise_passes: 2u32, coverage_filter: 0.56
+        environment: v(0.007, 0.011, 0.018), exposure: r.settings.exposure
+    })
+
+    let hatch_open = bloodshot.curve_window(t_ns, bloodshot.ms(r.settings.hatch_ms), bloodshot.ms(900), bloodshot.Ease.snap())
+    let brass = bloodshot.Material3D {
+        albedo: v(0.39, 0.16, 0.042), metallic: 0.88, roughness: 0.27
+        clearcoat: 0.14, coat_roughness: 0.15, grain: .Tarnish, texture_strength: 0.34, texture_scale: 4.4
+    }
+    let dark = bloodshot.Material3D {
+        albedo: v(0.010, 0.023, 0.035), roughness: 0.38, clearcoat: 0.28, coat_roughness: 0.17
+    }
+    s.instance(r.shell, bloodshot.Transform3D {}, dark)
+    s.instance(r.floor, bloodshot.Transform3D {}, bloodshot.Material3D {
+        albedo: v(0.012, 0.030, 0.050), roughness: 0.33, clearcoat: 0.20
+        grain: .Agate, texture_strength: 0.30, texture_scale: 3.1
+    })
+    s.instance(r.pipework, bloodshot.Transform3D {}, brass.clone())
+    s.instance(r.hatch_ring, bloodshot.Transform3D.at(v(0.0, 0.13, 0.0)), brass.clone())
+    s.instance(r.aperture, bloodshot.Transform3D.at(v(0.0, 2.82, 0.0)).scaled(0.48, 0.48, 0.48), brass.clone())
+
+    for i in 0u32..8u32 {
+        s.instance(r.petal, petal_pose(i, hatch_open), brass.clone())
+    }
+    for i in 0u32..r.settings.remainder_count {
+        let color = palette(i + 31u32, r.settings.palette_seed)
+        let mesh = if i % 3u32 == 0u32 { r.gem_shard } else { r.gem_round }
+        s.instance(mesh, remainder_pose(r.settings.palette_seed, i), gem_material(color, 0.52))
+    }
+
+    let zero_end = (r.settings.zero_ms.to_f32() / 1000.0) + 1.20
+    if t_s < zero_end {
+        s.instance(r.gem_round, final_gem_pose(r.settings, t_s), gem_material(v(0.58, 0.72, 0.86), 0.88))
+    }
+
+    let up = v(0.0, 1.0, 0.0)
+    let target = v(0.0, 0.42, 0.0)
+    s.area_light(r.panel, v(-3.2, 4.6, 3.2), target, up, 2.6, 2.1, v(105.0, 74.0, 45.0))
+    s.area_light(r.panel, v(3.4, 3.7, 1.0), target, up, 1.7, 2.5, v(22.0, 58.0, 105.0))
+    s.area_light(r.panel, v(0.0, 2.0, -4.4), target, up, 2.1, 1.0, v(15.0, 66.0, 74.0))
+    let count_glow = ui.clamp01((t_s - r.settings.zero_ms.to_f32() / 1000.0) / 0.9) * (1.0 - hatch_open)
+    s.point_light(r.panel, bloodshot.PointLight3D {
+        position: v(0.0, 2.48, 0.0), intensity: v(10.0, 20.0, 34.0).mul(count_glow)
+        softening2: 0.02, radius: 0.10
+    })
+    s.point_light(r.panel, bloodshot.PointLight3D {
+        position: v(0.0, -0.42, 0.0), intensity: v(7.0, 18.0, 26.0).mul(hatch_open)
+        softening2: 0.05, radius: 0.18
+    })
+}
+
+impl bloodshot.Painter for Rig {
+    fn draw(r: Rig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        v.stack("vault completion", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            let t_s = bloodshot.secs(sample.t_ns)
+            let open_cam = camera(t_s)
+            let close_cam = camera(t_s + stage.shutter_s)
+            expose(r, mut stage.scene3d, open_cam, close_cam, sample.t_ns, t_s)
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
+                log_contrast: 1.07, bloom_threshold: 1.18, bloom_intensity: 0.050
+                bloom_radius_px: 19.0, vignette: 0.24
+            }.with_grain_frame(sample.frame, 0))
+        }
+    }
+}
+
+priv fn build_scene(settings: Settings, path: Option<str>) -> bloodshot.Scene<Rig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let rig = Rig {
+        settings,
+        gem_round: g.add(gem_round_mesh()), gem_shard: g.add(gem_shard_mesh())
+        floor: g.add(bloodshot.Mesh3D.ring(3.10, 4.75, 0.20, 0.04, 96))
+        hatch_ring: g.add(bloodshot.Mesh3D.ring(2.88, 3.20, 0.20, 0.04, 96))
+        aperture: g.add(bloodshot.Mesh3D.ring(2.20, 2.75, 0.24, 0.045, 80))
+        petal: g.add(bloodshot.Mesh3D.slab_segs(v(1.42, 0.12, 0.60), 0.035, 2u64))
+        pipework: g.add(pipework_mesh())
+        shell: g.add(bloodshot.Mesh3D.cyclorama(14.0, 6.0, -7.0, 4.0, 6.0))
+        panel: g.add(bloodshot.Mesh3D.panel())
+    }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Remainder")
+    seq.seek(bloodshot.ms(settings.zero_ms))
+    let _ = seq.beat("Zero")
+    seq.seek(bloodshot.ms(settings.hatch_ms - 350))
+    let _ = seq.beat("Ledger hush")
+    seq.seek(bloodshot.ms(settings.hatch_ms))
+    let _ = seq.beat("Hatch")
+    seq.seek(bloodshot.ms(DURATION_MS))
+    let clips: Vec<bloodshot.AudioClip> = match path {
+        .Some(wav) => {
+            let zero = settings.zero_ms.to_f64() / 1000.0
+            let hatch = settings.hatch_ms.to_f64() / 1000.0
+            let track = audio.sfx.Track.new(bloodshot.ms(DURATION_MS), 48000u32)
+            track.add_harmonic_tick(zero, 783.99, 0.0, -13.0)
+            track.add_harmonic_tick(zero + 0.18, 1046.5, -0.22, -18.0)
+            track.add_cinema_impact(hatch, 0.70, -10.5)
+            track.add_harmonic_tick(hatch + 0.62, 523.25, 0.28, -15.0)
+            bloodshot.write_wav_i16(wav, track.master_clean(-16.5, -1.6))?
+            [bloodshot.AudioClip.single(wav)]
+        }
+        .None => []
+    }
+    bloodshot.Scene<Rig> {
+        title: "Vault Completion", duration_ns: bloodshot.ms(DURATION_MS), rig: move rig, geometry: move g
+        spec: bloodshot.CanvasSpec.hd1080p60(), tl: seq.compile_timeline()?, audio: clips
+    }
+}
+
+priv fn default_settings() -> Settings {
+    Settings {
+        zero_ms: ZERO_MS, hatch_ms: HATCH_MS, remainder_count: REMAINDER_COUNT.to_u32()
+        palette_seed: PALETTE_SEED.to_u32(), exposure: EXPOSURE.to_f32()
+    }
+}
+
+/// Build Vault Completion with default controls (used by golden/catalog tooling).
+pub fn vault_completion_scene() -> bloodshot.Scene<Rig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    build_scene(default_settings(), .Some("target/vault_completion.wav"))?
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let settings = controls(mut params)?
+        let .Some(opts) = params.finish()? else { return 0u8 }
+        if !opts.uses_audio() {
+            return bloodshot.run_scene_cli(build_scene(settings, .None)?, opts)
+        }
+        let tmp_dir = std.sys.temp_dir()
+        let (pid, nonce) = std.sys.Fs.temp_seed("vault-completion")
+        let wav = std.path.join_in(std.path.host_flavor(), tmp_dir, "bloodshot-vault-completion-${pid}-${nonce}.wav")
+        defer { std.sys.Fs.remove(wav) ?? () }
+        bloodshot.run_scene_cli(build_scene(settings, .Some(wav.clone()))?, opts)
+    } catch {
+        e => { std.sys.Stdio.eprintln("Vault Completion: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}

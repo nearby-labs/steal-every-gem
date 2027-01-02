@@ -1,0 +1,285 @@
+{
+  "schemaVersion": 1,
+  "project": "steal-every-gem",
+  "workingTitle": "ZERO COUNT",
+  "bloodshot": {
+    "repository": "https://github.com/anomalyco/bloodshot/",
+    "validatedRevision": "ac83b8d8954307bd9f9a422d1a8dc7c485c01ee5",
+    "bloodVersion": "0.0.30-c28f09053",
+    "containerImage": "gem-heist-bloodshot:u24",
+    "traceBackend": "cpu",
+    "canvas": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 60
+    }
+  },
+  "artifactRoot": "Artifacts/Cinematics",
+  "originality": {
+    "referenceFramesAllowedAsAssets": false,
+    "referenceAudioAllowedAsAssets": false,
+    "notes": "All geometry, motion, text, audio, color scripts, and compositions are original procedural works. Reference material may inform mechanics and high-level visual analysis only."
+  },
+  "films": [
+    {
+      "id": "vault_reveal",
+      "file": "BloodshotFilms/films/vault_reveal.blood",
+      "namespace": "bloodshot.vault_reveal",
+      "kind": "intro_reveal",
+      "durationSeconds": 6.0,
+      "frames": 360,
+      "deterministicSeed": 6101,
+      "approvalFrames": [
+        0,
+        90,
+        180,
+        270,
+        330
+      ],
+      "audio": true,
+      "exports": {
+        "mp4": "master/mp4/vault_reveal.mp4",
+        "webm": "unity/webm/vault_reveal.webm",
+        "stills": "stills/vault_reveal",
+        "glb": "glb/vault_reveal.glb",
+        "glbFrame": 180
+      },
+      "unityCue": "intro_reveal",
+      "controls": [
+        "open_ms",
+        "gem_count",
+        "palette_seed",
+        "key_width",
+        "exposure"
+      ]
+    },
+    {
+      "id": "gem_macro",
+      "file": "BloodshotFilms/films/gem_macro.blood",
+      "namespace": "bloodshot.gem_macro",
+      "kind": "material_key_art",
+      "durationSeconds": 4.0,
+      "frames": 240,
+      "deterministicSeed": 6203,
+      "approvalFrames": [
+        0,
+        60,
+        120,
+        180,
+        239
+      ],
+      "audio": false,
+      "exports": {
+        "mp4": "master/mp4/gem_macro.mp4",
+        "webm": "unity/webm/gem_macro.webm",
+        "stills": "stills/gem_macro",
+        "exrPlates": "plates/gem_macro"
+      },
+      "unityCue": "key_art_macro",
+      "controls": [
+        "gem_count",
+        "palette_seed",
+        "lens_shift",
+        "exposure"
+      ]
+    },
+    {
+      "id": "vacuum_stream",
+      "file": "BloodshotFilms/films/vacuum_stream.blood",
+      "namespace": "bloodshot.vacuum_stream",
+      "kind": "extraction_fantasy",
+      "durationSeconds": 6.0,
+      "frames": 360,
+      "deterministicSeed": 6307,
+      "approvalFrames": [
+        0,
+        90,
+        150,
+        210,
+        330
+      ],
+      "audio": true,
+      "exports": {
+        "mp4": "master/mp4/vacuum_stream.mp4",
+        "webm": "unity/webm/vacuum_stream.webm",
+        "stills": "stills/vacuum_stream",
+        "previs": "previs/vacuum_stream-previs.mp4"
+      },
+      "unityCue": "tool_vacuum_stream",
+      "controls": [
+        "suction_ms",
+        "stream_count",
+        "palette_seed",
+        "cone_width",
+        "exposure"
+      ]
+    },
+    {
+      "id": "layer_transition",
+      "file": "BloodshotFilms/films/layer_transition.blood",
+      "namespace": "bloodshot.layer_transition",
+      "kind": "layer_transition",
+      "durationSeconds": 5.0,
+      "frames": 300,
+      "deterministicSeed": 6409,
+      "approvalFrames": [
+        0,
+        60,
+        120,
+        180,
+        270
+      ],
+      "audio": true,
+      "exports": {
+        "mp4": "master/mp4/layer_transition.mp4",
+        "webm": "unity/webm/layer_transition.webm",
+        "stills": "stills/layer_transition",
+        "glb": "glb/layer_transition.glb",
+        "glbFrame": 150
+      },
+      "unityCue": "layer_transition",
+      "controls": [
+        "descent_ms",
+        "strata_seed",
+        "gem_count",
+        "camera_bank",
+        "exposure"
+      ]
+    },
+    {
+      "id": "vault_completion",
+      "file": "BloodshotFilms/films/vault_completion.blood",
+      "namespace": "bloodshot.vault_completion",
+      "kind": "vault_completion",
+      "durationSeconds": 5.0,
+      "frames": 300,
+      "deterministicSeed": 6503,
+      "approvalFrames": [
+        0,
+        60,
+        120,
+        180,
+        270
+      ],
+      "audio": true,
+      "exports": {
+        "mp4": "master/mp4/vault_completion.mp4",
+        "webm": "unity/webm/vault_completion.webm",
+        "stills": "stills/vault_completion"
+      },
+      "unityCue": "vault_completion",
+      "controls": [
+        "zero_ms",
+        "hatch_ms",
+        "remainder_count",
+        "palette_seed",
+        "exposure"
+      ]
+    },
+    {
+      "id": "zero_count_title",
+      "file": "BloodshotFilms/films/zero_count_title.blood",
+      "namespace": "bloodshot.zero_count_title",
+      "kind": "trailer_end_card_key_art",
+      "durationSeconds": 3.0,
+      "frames": 180,
+      "deterministicSeed": 6607,
+      "approvalFrames": [
+        0,
+        45,
+        90,
+        150,
+        179
+      ],
+      "audio": true,
+      "exports": {
+        "mp4": "master/mp4/zero_count_title.mp4",
+        "webm": "unity/webm/zero_count_title.webm",
+        "stills": "stills/zero_count_title",
+        "keyArtPng": "keyart/zero_count_title_f150.png",
+        "keyArtFrame": 150
+      },
+      "unityCue": "title_card",
+      "controls": [
+        "title_choice",
+        "tracking",
+        "gem_scale",
+        "impact_ms",
+        "exposure"
+      ]
+    }
+  ],
+  "qa": {
+    "verifyCommand": "./BloodshotFilms/tools/verify_all.sh",
+    "stillsCommand": "./BloodshotFilms/tools/render_stills.sh all",
+    "determinismCommand": "./BloodshotFilms/tools/check_frame_determinism.sh <film>",
+    "requiredSameContainerRawFrameHashEquality": true,
+    "audioTargetLufs": -16.5,
+    "audioTruePeakCeilingDbtp": -1.6,
+    "minimumApprovalFramesPerFilm": 5,
+    "renderCommand": "./BloodshotFilms/tools/render_all.sh [master|previs] [all|<film-id>]",
+    "glbCommand": "./BloodshotFilms/tools/export_blockout_glbs.sh [all|<film-id>]",
+    "keyArtCommand": "./BloodshotFilms/tools/export_keyart.sh zero_count_title",
+    "transcodeCommand": "./BloodshotFilms/tools/transcode_unity.sh [all|<film-id>]",
+    "deliveryQaCommand": "./BloodshotFilms/tools/qa_delivery.sh <film-id>",
+    "trailerAssemblyCommand": "./BloodshotFilms/tools/assemble_trailer.sh"
+  },
+  "unity": {
+    "packagePath": "BloodshotFilms/UnityIntegration",
+    "proposedPackageName": "com.stealeverygem.cinematic",
+    "linuxEditorCodec": "VP8/Vorbis WebM",
+    "editorialCodec": "H.264/AAC MP4",
+    "renderTexture": {
+      "width": 1920,
+      "height": 1080,
+      "depthBufferBits": 0
+    },
+    "requiredCues": [
+      "intro_reveal",
+      "layer_transition",
+      "vault_completion",
+      "title_card"
+    ]
+  },
+  "trailer": {
+    "id": "zero_count_teaser",
+    "output": "trailer/zero-count-teaser.mp4",
+    "width": 1920,
+    "height": 1080,
+    "fps": 60,
+    "audioSampleRate": 48000,
+    "audioChannels": 2,
+    "segments": [
+      {
+        "film": "vault_reveal",
+        "sourceInSeconds": 0.0,
+        "sourceOutSeconds": 6.0
+      },
+      {
+        "film": "gem_macro",
+        "sourceInSeconds": 0.0,
+        "sourceOutSeconds": 4.0
+      },
+      {
+        "film": "vacuum_stream",
+        "sourceInSeconds": 0.0,
+        "sourceOutSeconds": 6.0
+      },
+      {
+        "film": "layer_transition",
+        "sourceInSeconds": 0.0,
+        "sourceOutSeconds": 5.0
+      },
+      {
+        "film": "vault_completion",
+        "sourceInSeconds": 0.0,
+        "sourceOutSeconds": 5.0
+      },
+      {
+        "film": "zero_count_title",
+        "sourceInSeconds": 0.0,
+        "sourceOutSeconds": 3.0
+      }
+    ]
+  }
+}
