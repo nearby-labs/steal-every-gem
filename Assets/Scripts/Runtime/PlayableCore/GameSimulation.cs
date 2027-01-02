@@ -72,6 +72,7 @@ namespace StealEveryGem.PlayableCore
             }
 
             CurrentChamber++;
+            Economy.ReachedChamber = CurrentChamber;
             return true;
         }
 
@@ -197,6 +198,7 @@ namespace StealEveryGem.PlayableCore
             }
 
             CurrentChamber = currentChamber;
+            Economy.ReachedChamber = currentChamber;
             ElapsedMicroseconds = elapsedMicroseconds;
             LifetimeExtractedGems = lifetimeExtractedGems;
             CaratBalance = caratBalance;

@@ -761,6 +761,20 @@ namespace StealEveryGem.VerticalSlice
             return IsNear(FacetsPosition + new Vector3(1.1f, 0f, 0f), 3.4f);
         }
 
+        private ulong UnfencedGemsInCurrentChamber()
+        {
+            ChamberDefinition chamber = GemCatalog.GetChamber(_simulation.CurrentChamber);
+            ulong fenced = _simulation.Economy.FencedTotalForChamber(_simulation.CurrentChamber);
+            return fenced >= chamber.TotalGems ? 0UL : chamber.TotalGems - fenced;
+        }
+
+        private bool IsHeistComplete()
+        {
+            return _simulation.Economy.IsChamberFenced(ChamberId.Vault)
+                && _simulation.Economy.IsChamberFenced(ChamberId.Strongroom)
+                && _simulation.Economy.IsChamberFenced(ChamberId.Hoard);
+        }
+
         private void TryDescendChamber()
         {
             if (_simulation.CurrentChamber == ChamberId.Hoard)
@@ -773,7 +787,7 @@ namespace StealEveryGem.VerticalSlice
             ChamberDefinition chamber = GemCatalog.GetChamber(_simulation.CurrentChamber);
             if (!_simulation.IsHatchOpen(_simulation.CurrentChamber))
             {
-                ulong remaining = _simulation.Vault.Remaining(_simulation.CurrentChamber);
+                ulong remaining = UnfencedGemsInCurrentChamber();
                 ShowStatus($"Hatch sealed — fence {remaining:N0} more {chamber.DisplayName} gems.", 3.2f);
                 _audio.PlayDenied();
                 return;
@@ -1380,7 +1394,7 @@ namespace StealEveryGem.VerticalSlice
                 }
                 else
                 {
-                    prompt = $"DESCENT ROPE — HATCH SEALED, {_simulation.Vault.Remaining(_simulation.CurrentChamber):N0} GEMS REMAIN";
+                    prompt = $"DESCENT ROPE — HATCH SEALED, {UnfencedGemsInCurrentChamber():N0} GEMS REMAIN";
                 }
             }
             else if (_simulation.Economy.IsBagFull)
@@ -1406,7 +1420,7 @@ namespace StealEveryGem.VerticalSlice
 
         private void DrawCompletionOverlay()
         {
-            if (!_simulation.IsHatchOpen(ChamberId.Hoard))
+            if (!IsHeistComplete())
             {
                 return;
             }

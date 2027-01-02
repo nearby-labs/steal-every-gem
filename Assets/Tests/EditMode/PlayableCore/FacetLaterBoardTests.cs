@@ -279,10 +279,9 @@ namespace StealEveryGem.Tests.PlayableCore
 
         private static void FenceChamber(GameSimulation simulation, ChamberId chamber)
         {
-            foreach (GemDefinition gem in GemCatalog.GetChamber(chamber).Layers)
-            {
-                simulation.Economy.FencedCounts[gem.Id] = gem.Count;
-            }
+            var extracted = new GemCountSet();
+            simulation.Vault.ExtractInto(chamber, simulation.Vault.Remaining(chamber), extracted);
+            simulation.Economy.FencedCounts.Add(extracted);
         }
 
         private static GameSaveData Data(ChamberId chamber, ulong carats, ToolId bestTool)
@@ -293,6 +292,22 @@ namespace StealEveryGem.Tests.PlayableCore
             data.LifetimeCaratsEarned = carats;
             data.BagIndex = 14;
             data.OwnedTools = Enumerable.Range(0, EconomyCatalog.ToolCount).Select(tool => tool <= (int)bestTool).ToArray();
+            for (ChamberId previous = ChamberId.Vault; previous < chamber; previous++)
+            {
+                foreach (GemDefinition gem in GemCatalog.GetChamber(previous).Layers)
+                {
+                    data.FencedCounts[(int)gem.Id] = gem.Count;
+                    if (previous == ChamberId.Vault)
+                    {
+                        data.VaultRemaining[(int)gem.Id] = 0UL;
+                    }
+                    else if (previous == ChamberId.Strongroom)
+                    {
+                        data.StrongroomRemaining[(int)gem.Id] = 0UL;
+                    }
+                }
+            }
+
             return data;
         }
 

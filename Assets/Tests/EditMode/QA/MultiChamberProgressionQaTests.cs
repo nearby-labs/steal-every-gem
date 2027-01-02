@@ -162,6 +162,26 @@ namespace StealEveryGem.Tests.QA
         }
 
         [Test]
+        public void ChamberToolPurchases_AreEnforcedByCoreProgressionNotOnlyHud()
+        {
+            var sim = new GameSimulation();
+            sim.Economy.RestoreWallet(1_000_000_000_000L, 0L);
+            for (int i = 1; i <= (int)ToolId.CargoNet; i++)
+            {
+                Assert.IsTrue(sim.Economy.TryPurchaseTool((ToolId)i), $"Expected Vault tool {(ToolId)i} to purchase.");
+            }
+
+            Assert.IsFalse(sim.Economy.CanPurchaseTool(ToolId.NetLauncher));
+            Assert.IsFalse(sim.Economy.TryPurchaseTool(ToolId.NetLauncher));
+
+            FenceChamberAndDescend(sim, ChamberId.Vault);
+            Assert.IsTrue(sim.Economy.CanPurchaseTool(ToolId.NetLauncher));
+            Assert.IsTrue(sim.Economy.TryPurchaseTool(ToolId.NetLauncher));
+            Assert.IsTrue(sim.Economy.TryPurchaseTool(ToolId.TubeLance));
+            Assert.IsFalse(sim.Economy.CanPurchaseTool(ToolId.LaserPointer), "LaserPointer must remain locked in Strongroom even when it is sequentially next.");
+        }
+
+        [Test]
         public void ChamberToolUnlockMetadata_MatchesProgressionTiersAndIsMonotonic()
         {
             Assert.AreEqual(ChamberId.Vault, EconomyCatalog.GetTool(ToolId.BareHands).UnlockChamber);

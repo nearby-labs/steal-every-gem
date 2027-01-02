@@ -65,6 +65,7 @@ namespace StealEveryGem.PlayableCore
         public long LifetimeFencedCents { get; private set; }
         public int BagIndex { get; private set; }
         public ToolId EquippedTool { get; private set; }
+        public ChamberId ReachedChamber { get; internal set; } = ChamberId.Vault;
         public GemCountSet BagCounts { get; }
         public GemCountSet FencedCounts { get; }
 
@@ -107,6 +108,11 @@ namespace StealEveryGem.PlayableCore
             }
 
             ToolDefinition definition = EconomyCatalog.GetTool(tool);
+            if (ReachedChamber < definition.UnlockChamber)
+            {
+                return false;
+            }
+
             if (WalletCents < definition.PriceCents)
             {
                 return false;

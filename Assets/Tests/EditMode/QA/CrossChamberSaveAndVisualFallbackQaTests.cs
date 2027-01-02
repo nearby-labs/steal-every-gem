@@ -109,7 +109,7 @@ namespace StealEveryGem.Tests.QA
             FacetDefinition? toolLockedFacet = null;
             foreach (FacetDefinition facet in FacetCatalog.Facets)
             {
-                if (facet.Stone.RequiredTool.HasValue && FacetCatalog.GetBoard(facet.Stone.Board).IsPlayable)
+                if (facet.Stone.RequiredTool.HasValue && facet.Stone.Board == FacetBoardId.Vault)
                 {
                     toolLockedFacet = facet;
                     break;
@@ -123,6 +123,36 @@ namespace StealEveryGem.Tests.QA
             AssertMutationThrows(baselineJson, d => d.CurrentChamber = 99);
             AssertMutationThrows(baselineJson, d => d.StrongroomRemaining = new ulong[5]);
             AssertMutationThrows(baselineJson, d => d.HoardRemaining = Array.Empty<ulong>());
+            AssertMutationThrows(baselineJson, d =>
+            {
+                ulong[] mixed = (ulong[])d.StrongroomRemaining.Clone();
+                mixed[(int)GemTypeId.Sapphire] = 1UL;
+                d.StrongroomRemaining = mixed;
+            });
+            AssertMutationThrows(baselineJson, d =>
+            {
+                ulong[] overpopulated = (ulong[])d.StrongroomRemaining.Clone();
+                overpopulated[(int)GemTypeId.Topaz] = GemCatalog.Get(GemTypeId.Topaz).Count + 1UL;
+                d.StrongroomRemaining = overpopulated;
+            });
+            AssertMutationThrows(baselineJson, d => d.CurrentChamber = (int)ChamberId.Strongroom);
+            AssertMutationThrows(baselineJson, d => d.BurstAccumulatorMicroGems = new long[1]);
+            AssertMutationThrows(baselineJson, d => d.NextBurstUseMicroseconds = new long[EconomyCatalog.ToolCount - 1]);
+
+            string visualJson = SaveGameSerializer.CaptureJson(sim, null, new long[768]);
+            AssertMutationThrows(visualJson, d => d.VisualCellChamber = (int)ChamberId.Strongroom);
+            AssertMutationThrows(visualJson, d => d.VisualCellTotalVirtualGems = 1UL);
+            AssertMutationThrows(visualJson, d =>
+            {
+                foreach (GemDefinition layer in GemCatalog.GetChamber(ChamberId.Vault).Layers)
+                {
+                    d.FencedCounts[(int)layer.Id] = layer.Count;
+                }
+
+                d.CurrentChamber = (int)ChamberId.Strongroom;
+                d.VisualCellChamber = -1;
+                d.VisualCellTotalVirtualGems = 0UL;
+            });
 
             // Legacy v1 saves with empty BurstAccumulatorMicroGems / NextBurstUseMicroseconds / null CutFacetIds load cleanly.
             GameSaveData legacy = JsonSerializer.Deserialize<GameSaveData>(baselineJson)!;
