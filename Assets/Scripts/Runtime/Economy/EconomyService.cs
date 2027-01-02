@@ -174,8 +174,7 @@ namespace StealEveryGem.Economy
                 return new SaleResult(playerIndex, new SaleQuote(Array.Empty<SaleLine>(), 0L), false, "The player has no inventory bag.");
             }
 
-            GemStack[] contents = bag.Empty(BagChangeReason.FenceWithdrawal);
-            SaleQuote quote = QuoteGemSale(contents);
+            SaleQuote quote = QuoteGemSale(bag.Contents);
             if (quote.TotalGemCount <= 0L)
             {
                 return Failure(playerIndex, quote, "The bag is empty.");
@@ -183,10 +182,10 @@ namespace StealEveryGem.Economy
 
             if (!CanDeposit(quote))
             {
-                TryReturnComposition(bag, contents);
                 return Failure(playerIndex, quote, "The shared wallet cannot represent this sale without overflowing fixed-point currency.");
             }
 
+            bag.Empty(BagChangeReason.FenceWithdrawal);
             return CompleteRemovedSale(playerIndex, quote);
         }
 
@@ -915,7 +914,8 @@ namespace StealEveryGem.Economy
         private bool CanDeposit(SaleQuote quote)
         {
             long balance = _wallet.GetBalance(CurrencyKind.Dollars);
-            return quote.TotalCents <= long.MaxValue - balance;
+            return quote.TotalCents <= long.MaxValue - balance
+                && quote.TotalCents <= long.MaxValue - _wallet.LifetimeDollarCentsEarned;
         }
 
         private static SaleResult Failure(int playerIndex, SaleQuote quote, string reason)
