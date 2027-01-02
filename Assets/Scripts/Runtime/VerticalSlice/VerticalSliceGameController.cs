@@ -60,6 +60,9 @@ namespace StealEveryGem.VerticalSlice
         private bool _cursorUnlockRequested;
         private float _newGameConfirmationExpiresAt = -1f;
         private bool _softwareRenderer;
+        private int _softwareResolutionStep;
+        private float _frameTimeEwmaSeconds = 1f / 30f;
+        private float _nextResolutionEvaluationAt = 4f;
         private int _guiScreenWidth;
         private int _guiScreenHeight;
         private GUIStyle? _hudStyle;
@@ -87,9 +90,9 @@ namespace StealEveryGem.VerticalSlice
             Application.targetFrameRate = _softwareRenderer ? 60 : 144;
             QualitySettings.vSyncCount = 0;
             QualitySettings.shadows = _softwareRenderer ? ShadowQuality.Disable : ShadowQuality.All;
-            if (_softwareRenderer && Screen.width > 960)
+            if (_softwareRenderer)
             {
-                Screen.SetResolution(960, 720, FullScreenMode.FullScreenWindow);
+                ApplySoftwareResolution();
             }
             _simulation = new GameSimulation();
             _audio = gameObject.AddComponent<VerticalSliceAudio>();
@@ -122,6 +125,53 @@ namespace StealEveryGem.VerticalSlice
             AdvanceSimulation(Time.deltaTime);
             HandleContextActions();
             UpdateDigAudio(Time.deltaTime);
+            UpdateAdaptiveSoftwareResolution(Time.unscaledDeltaTime);
+        }
+
+        private void ApplySoftwareResolution()
+        {
+            (int width, int height) = _softwareResolutionStep switch
+            {
+                0 => (960, 720),
+                1 => (800, 600),
+                _ => (640, 480),
+            };
+            if (Screen.width != width || Screen.height != height)
+            {
+                Screen.SetResolution(width, height, FullScreenMode.FullScreenWindow);
+            }
+        }
+
+        private void UpdateAdaptiveSoftwareResolution(float deltaTime)
+        {
+            if (!_softwareRenderer)
+            {
+                return;
+            }
+
+            _frameTimeEwmaSeconds = Mathf.Lerp(_frameTimeEwmaSeconds, Mathf.Min(deltaTime, 2f), 0.08f);
+            if (Time.unscaledTime < _nextResolutionEvaluationAt)
+            {
+                return;
+            }
+
+            if (_frameTimeEwmaSeconds > 0.32f && _softwareResolutionStep < 2)
+            {
+                _softwareResolutionStep++;
+                ApplySoftwareResolution();
+                _nextResolutionEvaluationAt = Time.unscaledTime + 5f;
+                return;
+            }
+
+            if (_frameTimeEwmaSeconds < 0.14f && _softwareResolutionStep > 0)
+            {
+                _softwareResolutionStep--;
+                ApplySoftwareResolution();
+                _nextResolutionEvaluationAt = Time.unscaledTime + 8f;
+                return;
+            }
+
+            _nextResolutionEvaluationAt = Time.unscaledTime + 2.5f;
         }
 
         private void CreateVault()
@@ -343,6 +393,20 @@ namespace StealEveryGem.VerticalSlice
             mesh.characterSize = characterSize;
             mesh.fontSize = 64;
             mesh.color = color;
+
+            Shader depthTextShader = Shader.Find("StealEveryGem/ProceduralTextUnlit");
+            Renderer renderer = label.GetComponent<Renderer>();
+            if (depthTextShader != null && renderer != null && renderer.sharedMaterial != null)
+            {
+                var material = new Material(depthTextShader)
+                {
+                    name = name + "_DepthText",
+                    hideFlags = HideFlags.HideAndDontSave,
+                    mainTexture = renderer.sharedMaterial.mainTexture,
+                    color = color
+                };
+                renderer.sharedMaterial = material;
+            }
         }
 
         private void CreateDigParticles()
@@ -575,7 +639,7 @@ namespace StealEveryGem.VerticalSlice
 
             bool interactPressed = WasKeyPressed(Key.E);
             bool bagPurchasePressed = WasKeyPressed(Key.R);
-            bool nearFence = IsNear(FencePosition, 3.1f);
+            bool nearFence = IsNear(FencePosition, 2.35f);
             bool nearMarket = IsNear(MarketPosition + new Vector3(-1.1f, 0f, 0f), 3.4f);
 
             if (nearFence && interactPressed)
@@ -1019,7 +1083,7 @@ namespace StealEveryGem.VerticalSlice
             GUI.Label(new Rect(x, y, width, lineHeight), $"TOOL    {tool.DisplayName.ToUpperInvariant()}", _hudStyle);
 
             GUI.Label(
-                new Rect(Screen.width - 610f * scale, Screen.height - 52f * scale, 592f * scale, 42f * scale),
+                new Rect(Screen.width - 610f * scale, Screen.height - 88f * scale, 592f * scale, 42f * scale),
                 "WASD move · mouse look · hold LMB dig\nE interact · R buy bag · Q/] cycle tools · F5/F9 save/load",
                 _smallStyle);
         }
@@ -1036,7 +1100,7 @@ namespace StealEveryGem.VerticalSlice
         private void DrawPrompt()
         {
             string prompt;
-            if (IsNear(FencePosition, 3.1f))
+            if (IsNear(FencePosition, 2.35f))
             {
                 prompt = _simulation.Economy.BagTotal > 0
                     ? $"E — FENCE {_simulation.Economy.BagTotal:N0} GEMS"
