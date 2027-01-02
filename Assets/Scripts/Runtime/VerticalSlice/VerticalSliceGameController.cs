@@ -750,11 +750,9 @@ namespace StealEveryGem.VerticalSlice
                 Debug.LogWarning($"Vertical-slice load failed: {ex.Message}");
                 if (announce)
                 {
-                    ShowStatus("Save could not be loaded — starting clean.", 3f);
+                    ShowStatus("Save could not be loaded — current heist preserved.", 3f);
                 }
 
-                _simulation = new GameSimulation();
-                SyncHotbarToEconomy();
                 return false;
             }
         }
