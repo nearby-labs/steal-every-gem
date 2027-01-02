@@ -85,7 +85,7 @@ namespace StealEveryGem.Tests.VerticalSlice
         public void ToolbeltAndToolUseBridge_SyncSelectionAndGateClickHoldEvents()
         {
             var simulation = new GameSimulation();
-            simulation.Economy.RestoreWallet(10_000_000L, 10_000_000L);
+            simulation.Economy.RestoreWallet(50_000_000L, 50_000_000L);
             Assert.IsTrue(simulation.Economy.TryPurchaseTool(PlayableToolId.Bucket));
 
             using var composition = new VerticalSliceRuntimeComposition(simulation, includeFoundationCatalogs: false);
@@ -123,16 +123,19 @@ namespace StealEveryGem.Tests.VerticalSlice
             Assert.IsTrue(bridge.ConsumeClickBurst());
             Assert.IsFalse(bridge.ConsumeClickBurst());
 
+            PlayerToolbeltSnapshot snapshot = composition.Toolbelt.CaptureState();
+            Assert.AreEqual(DataToolId.Bucket, snapshot.ActiveTool);
+            Assert.AreEqual(2, snapshot.UnlockedTools.Length);
+
+            Assert.IsTrue(simulation.Economy.TryPurchaseTool(PlayableToolId.Suitcase));
+            Assert.IsTrue(simulation.Economy.TryPurchaseTool(PlayableToolId.GemVac));
+            bridge.OnToolEquipped(SpikeToolIds.GemVac);
             bridge.OnToolUseStarted(SpikeToolIds.GemVac);
             Assert.IsTrue(bridge.IsHoldActive);
             bridge.OnToolUseHeld(SpikeToolIds.GemVac);
             Assert.IsTrue(bridge.IsHoldActive);
             bridge.OnToolUseStopped(SpikeToolIds.GemVac);
             Assert.IsFalse(bridge.IsHoldActive);
-
-            PlayerToolbeltSnapshot snapshot = composition.Toolbelt.CaptureState();
-            Assert.AreEqual(DataToolId.Bucket, snapshot.ActiveTool);
-            Assert.AreEqual(2, snapshot.UnlockedTools.Length);
         }
 
         [Test]
