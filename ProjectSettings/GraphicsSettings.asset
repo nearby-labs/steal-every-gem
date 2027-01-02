@@ -36,6 +36,7 @@ GraphicsSettings:
   - {fileID: 10783, guid: 0000000000000000f000000000000000, type: 0}
   - {fileID: 4800000, guid: 933532a4fcc9baf4fa0491de14d08ed7, type: 3}
   - {fileID: 4800000, guid: 28724a577d05abc2fa6c7d7f21c56166, type: 3}
+  - {fileID: 4800000, guid: 19775932dc925026a53ca6d452361b73, type: 3}
   - {fileID: 4800000, guid: bd24832b44434ae6a24f8a2be4685fb4, type: 3}
   - {fileID: 4800000, guid: d7cf58846f164ba2a7f6afb89faf9a0c, type: 3}
   - {fileID: 4800000, guid: 310d722aac2272f839e7f7a7be553932, type: 3}

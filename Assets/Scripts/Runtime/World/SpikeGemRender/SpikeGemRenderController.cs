@@ -39,6 +39,9 @@ namespace StealEveryGem.World.SpikeGemRender
         private Plane[] _frustumPlanes;
         private bool _initialized;
         private bool _useIndirect;
+        private GemMoundSettings _moundSettings;
+        private GemMoundRenderer _mound;
+        private bool _chamberEmptied;
         private float _nextRefreshTime;
 
         public event Action<GemExcavationResult> Excavated;
@@ -90,6 +93,7 @@ namespace StealEveryGem.World.SpikeGemRender
             CreateMeshes();
             CreateMaterials(indirectShader);
             CreateChunkRenderData();
+            _mound = GemMoundRenderer.TryCreate(transform, _densityField, layerVisuals, _moundSettings);
             _nextRefreshTime = 0f;
             _initialized = true;
         }
@@ -104,6 +108,25 @@ namespace StealEveryGem.World.SpikeGemRender
             visualPlanSettings = visualPlan;
             layerVisuals = visuals != null && visuals.Length != 0 ? visuals : GemLayerVisual.CreateVaultDefaults();
             generateOnEnable = generateWhenEnabled;
+        }
+
+        /// <summary>Adds the continuous crust under the gems. Takes effect on the next initialize or rebuild.</summary>
+        public void ConfigureMound(GemMoundSettings mound)
+        {
+            mound.Validate();
+            _moundSettings = mound;
+        }
+
+        /// <summary>
+        /// Hides leftover visual gems once the authoritative ledger reports an empty chamber. The density field is untouched.
+        /// </summary>
+        public void SetChamberEmptied(bool emptied)
+        {
+            _chamberEmptied = emptied;
+            if (_mound != null)
+            {
+                _mound.Visible = !emptied;
+            }
         }
 
         public void RebuildFromSettings()
@@ -134,6 +157,12 @@ namespace StealEveryGem.World.SpikeGemRender
 
         public void MarkAllChunksDirty()
         {
+            _mound?.Invalidate();
+            MarkChunkPlansDirty();
+        }
+
+        private void MarkChunkPlansDirty()
+        {
             foreach (var pair in _chunkRenderData)
             {
                 pair.Value.IsDirty = true;
@@ -142,7 +171,7 @@ namespace StealEveryGem.World.SpikeGemRender
 
         private void LateUpdate()
         {
-            if (!_initialized || _densityField == null)
+            if (!_initialized || _densityField == null || _chamberEmptied)
             {
                 return;
             }
@@ -166,6 +195,12 @@ namespace StealEveryGem.World.SpikeGemRender
 
         private void RefreshVisibleChunks()
         {
+            if (_mound != null && _mound.RefreshIfChanged())
+            {
+                // Seated heights blend across chunk borders, so neighbors of an excavated chunk move too.
+                MarkChunkPlansDirty();
+            }
+
             var camera = overrideCamera != null ? overrideCamera : Camera.main;
             var cameraPosition = camera != null ? camera.transform.position : new Vector3(_densityField.Settings.Center.x, 30f, _densityField.Settings.Center.y);
             if (camera != null)
@@ -217,6 +252,7 @@ namespace StealEveryGem.World.SpikeGemRender
             data.ClearBatches();
             _instanceScratch.Clear();
             GemVisibleInstancePlanner.PlanChunk(_densityField, data.Chunk, visualPlanSettings, lodStride, _instanceScratch);
+            _mound?.Surface.SeatInstances(_instanceScratch);
             var batches = GemInstanceBatchBuilder.Build(_instanceScratch, layerVisuals);
             data.Batches.AddRange(batches);
 
@@ -300,7 +336,7 @@ namespace StealEveryGem.World.SpikeGemRender
                     continue;
                 }
 
-                var mesh = _meshFactory.GetMesh(shape, meshSeed + (int)shape * 1000, radialSegments);
+                var mesh = _meshFactory.GetMesh(shape, meshSeed + (int)shape * 1000, visualPlanSettings.RadialSegments > 0 ? visualPlanSettings.RadialSegments : radialSegments);
                 mesh.bounds = new Bounds(boundsCenter, boundsSize);
                 _meshes.Add(shape, mesh);
             }
@@ -457,6 +493,8 @@ namespace StealEveryGem.World.SpikeGemRender
                 _meshFactory = null;
             }
 
+            _mound?.Dispose();
+            _mound = null;
             _meshes = null;
             _useIndirect = false;
         }

@@ -107,6 +107,7 @@ namespace StealEveryGem.World.SpikeVault
             SetFloat(material, "_Smoothness", smoothness);
             SetFloat(material, "_Glossiness", smoothness);
             SetFloat(material, "_Metallic", metallic);
+            SetFloat(material, "_VaultDepth", 1f);
             set.CreatedResources.Add(material);
             return material;
         }
@@ -128,6 +129,7 @@ namespace StealEveryGem.World.SpikeVault
             SetTexture(material, texture);
             SetFloat(material, "_Smoothness", smoothness);
             SetFloat(material, "_Metallic", metallic);
+            SetFloat(material, "_VaultDepth", 1f);
             if (material.HasProperty("_EmissionColor"))
             {
                 material.EnableKeyword("_EMISSION");
@@ -238,7 +240,7 @@ namespace StealEveryGem.World.SpikeVault
                     bool lightCell = ((x / cell) + (y / cell)) % 2 == 0;
                     bool grout = x % cell < 2 || y % cell < 2;
                     float vein = MarbleVein(x, y, size, lightCell ? 0.3f : 2.1f);
-                    float noise = Hash01(x, y, 17) * 0.03f;
+                    float noise = Hash01(x, y, 17) * 0.012f;
                     Color color;
                     if (grout)
                     {
@@ -304,7 +306,7 @@ namespace StealEveryGem.World.SpikeVault
             {
                 for (int x = 0; x < size; x++)
                 {
-                    float noise = Hash01(x, y, 47) * 0.07f;
+                    float noise = Hash01(x, y, 47) * 0.03f;
                     int diamond = Mathf.Abs(x % motif - motif / 2) + Mathf.Abs(y % motif - motif / 2);
                     bool outline = diamond >= 24 && diamond < 27;
                     bool heart = diamond < 7;
@@ -315,7 +317,7 @@ namespace StealEveryGem.World.SpikeVault
                             : new Color(0.38f, 0.025f, 0.06f);
                     if ((x + y) % 4 == 0)
                     {
-                        color *= 0.86f;
+                        color *= 0.94f;
                     }
 
                     pixels[y * size + x] = ToOpaqueColor32(color, noise);

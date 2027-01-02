@@ -146,6 +146,7 @@ namespace StealEveryGem.VerticalSlice
 
             UpdateDigAudio(Time.deltaTime);
             UpdateHatchVisual();
+            _gemRenderer.SetChamberEmptied(_simulation.Vault.IsExcavated(_simulation.CurrentChamber));
             _composition.Tick(Time.unscaledDeltaTime);
             UpdateAdaptiveSoftwareResolution(Time.unscaledDeltaTime);
         }
@@ -245,10 +246,13 @@ namespace StealEveryGem.VerticalSlice
             density.ExcavationDepthScale = 1.65f;
             density.LayerDepthStride = GemDensityMath.DefaultLayerDepthStride;
 
-            GemVisualPlanSettings visualPlan = GemVisualPlanSettings.CreateDefault();
-            visualPlan.MaxInstancesPerChunk = _softwareRenderer ? 144 : 256;
-            visualPlan.SurfaceLift = 0.045f;
+            GemVisualPlanSettings visualPlan = GemVisualPlanSettings.CreateForMound(_softwareRenderer);
             _gemRenderer.Configure(density, visualPlan, CreateGemLayerVisuals(chamber));
+            _gemRenderer.ConfigureMound(GemMoundSettings.CreateForPit(
+                _vaultLayout.PitHalfWidth,
+                _vaultLayout.PitHalfDepth,
+                VaultPitGeometry.GetShapeExponent(_vaultGenerator.ActiveDefinition.pitPlan),
+                _softwareRenderer));
         }
 
         internal static GemLayerVisual[] CreateGemLayerVisuals(ChamberId chamber)
@@ -492,12 +496,14 @@ namespace StealEveryGem.VerticalSlice
         {
             var particlesObject = new GameObject("DigGemBurstParticles");
             _digParticles = particlesObject.AddComponent<ParticleSystem>();
+            // A new system starts playing at once, and Unity rejects duration changes until it is stopped.
+            _digParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             ParticleSystem.MainModule main = _digParticles.main;
             main.duration = 0.5f;
             main.loop = false;
             main.startLifetime = new ParticleSystem.MinMaxCurve(1.15f, 1.65f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(1.6f, 2.8f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.075f, 0.12f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.13f, 0.21f);
             main.gravityModifier = 0.32f;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.startColor = new ParticleSystem.MinMaxGradient(
@@ -522,6 +528,7 @@ namespace StealEveryGem.VerticalSlice
 
             ParticleSystemRenderer particleRenderer = _digParticles.GetComponent<ParticleSystemRenderer>();
             particleRenderer.sharedMaterial = CreateParticleMaterial();
+            particleRenderer.minParticleSize = 0.014f;
         }
 
         private static Material CreateParticleMaterial()
@@ -714,7 +721,7 @@ namespace StealEveryGem.VerticalSlice
             {
                 _digParticles.transform.position = _digTarget + Vector3.up * 0.14f;
                 _digParticles.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
-                int count = (int)Mathf.Clamp(5f + extracted * 0.8f, 8f, 34f);
+                int count = (int)Mathf.Clamp(9f + extracted * 0.8f, 12f, 34f);
                 _digParticles.Emit(count);
             }
         }

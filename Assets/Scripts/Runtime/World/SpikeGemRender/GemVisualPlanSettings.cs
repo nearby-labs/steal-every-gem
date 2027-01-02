@@ -11,6 +11,7 @@ namespace StealEveryGem.World.SpikeGemRender
         public float MaxTiltDegrees;
         public float MinimumScale;
         public float ScaleVariation;
+        public int RadialSegments;
 
         public static GemVisualPlanSettings CreateDefault()
         {
@@ -20,8 +21,25 @@ namespace StealEveryGem.World.SpikeGemRender
                 SurfaceLift = 0.035f,
                 MaxTiltDegrees = 17f,
                 MinimumScale = 0.78f,
-                ScaleVariation = 0.44f
+                ScaleVariation = 0.44f,
+                RadialSegments = ProceduralGemMeshBaker.DefaultRadialSegments
             };
+        }
+
+        /// <summary>
+        /// Budget for gems seated in the mound crust. CPU rasterizers get fewer gems with fewer facets;
+        /// the crust supplies the density between them.
+        /// </summary>
+        public static GemVisualPlanSettings CreateForMound(bool softwareRenderer)
+        {
+            var settings = CreateDefault();
+            settings.SurfaceLift = 0.045f;
+            settings.MaxTiltDegrees = 34f;
+            settings.MaxInstancesPerChunk = softwareRenderer ? 128 : 320;
+            settings.MinimumScale = softwareRenderer ? 0.72f : 0.66f;
+            settings.ScaleVariation = softwareRenderer ? 0.5f : 0.48f;
+            settings.RadialSegments = softwareRenderer ? 6 : ProceduralGemMeshBaker.DefaultRadialSegments;
+            return settings;
         }
 
         public void Validate()

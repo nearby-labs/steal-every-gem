@@ -108,6 +108,7 @@ namespace StealEveryGem.World.SpikeVault
             ownedResources.Add(material);
             ParticleSystemRenderer particleRenderer = motes.GetComponent<ParticleSystemRenderer>();
             particleRenderer.sharedMaterial = material;
+            particleRenderer.minParticleSize = 0.005f;
             particleRenderer.shadowCastingMode = ShadowCastingMode.Off;
             particleRenderer.receiveShadows = false;
         }

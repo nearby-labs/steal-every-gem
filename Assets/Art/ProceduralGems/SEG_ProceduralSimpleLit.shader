@@ -7,6 +7,7 @@ Shader "StealEveryGem/ProceduralSimpleLit"
         _Color("Legacy Color", Color) = (1, 1, 1, 1)
         _Smoothness("Smoothness", Range(0, 1)) = 0.5
         _Metallic("Metallic", Range(0, 1)) = 0.0
+        _VaultDepth("Vault Depth Shading", Range(0, 1)) = 0.0
         [HDR] _EmissionColor("Emission Color", Color) = (0, 0, 0, 1)
 
         [HideInInspector] _SrcBlend("__src", Float) = 1.0
@@ -34,6 +35,7 @@ Shader "StealEveryGem/ProceduralSimpleLit"
             half4 _EmissionColor;
             half _Smoothness;
             half _Metallic;
+            half _VaultDepth;
         CBUFFER_END
         ENDHLSL
 
@@ -119,6 +121,15 @@ Shader "StealEveryGem/ProceduralSimpleLit"
                 inputData.viewDirectionWS = viewDirectionWS;
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
 
+                // Opt-in shading for vault surfaces: walls settle into shadow at floor, pit and cornice, broad tonal drift
+                // breaks up flat spans, and metals trade diffuse for contrasting reflections.
+                half metal = _Metallic * _VaultDepth;
+                half upright = saturate(1.0h - abs(normalWS.y) * 2.0h) * _VaultDepth * (1.0h - _Metallic);
+                half contact = 0.62h + 0.38h * smoothstep(0.0, 1.5, input.positionWS.y);
+                contact *= 1.0h - 0.3h * smoothstep(4.0, 6.2, input.positionWS.y);
+                half drift = sin(dot(input.positionWS, float3(0.9, 0.55, 0.7))) * sin(dot(input.positionWS, float3(-0.5, 0.8, 1.1)));
+                albedoAlpha.rgb *= lerp(1.0h, contact, upright) * (1.0h + 0.09h * drift * _VaultDepth) * (1.0h - 0.5h * metal);
+
                 half3 color = albedoAlpha.rgb * SampleSH(normalWS);
                 Light mainLight = GetMainLight(TransformWorldToShadowCoord(input.positionWS, false), true, false);
                 color += ShadeOneLight(mainLight, normalWS, albedoAlpha.rgb, viewDirectionWS);
@@ -130,10 +141,12 @@ Shader "StealEveryGem/ProceduralSimpleLit"
                 LIGHT_LOOP_END
 
                 half3 reflection = VaultEnvironment(reflect(-viewDirectionWS, normalWS));
+                reflection = lerp(reflection, reflection * reflection * 4.2h, metal);
                 color += reflection * albedoAlpha.rgb * (_Metallic * (0.35h + 0.65h * _Smoothness));
 
-                half rim = pow(1.0 - saturate(dot(normalWS, viewDirectionWS)), 3.0);
-                color += albedoAlpha.rgb * rim * 0.08h;
+                half rim = 1.0h - saturate(dot(normalWS, viewDirectionWS));
+                rim *= rim * rim;
+                color += albedoAlpha.rgb * rim * (0.08h + 0.9h * metal);
                 color += _EmissionColor.rgb;
                 return half4(color, albedoAlpha.a);
             }
