@@ -127,7 +127,7 @@ namespace StealEveryGem.VFX
                 throw new ArgumentNullException(nameof(context));
             }
 
-            EnsureCreated();
+            // Lights are created by ConfigureChamber; unconfigured ones would sit at the origin and light any active scene.
             _layerSubscription = context.Events.Subscribe<GemLayerExposedEvent>(OnLayerExposed);
             _emptySubscription = context.Events.Subscribe<ChamberEmptiedEvent>(OnChamberEmptied);
         }

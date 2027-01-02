@@ -67,14 +67,17 @@ namespace StealEveryGem.Economy
             }
 
             long next = checked(GetBalance(amount.Kind) + amount.MinorUnits);
-            SetBalance(amount.Kind, next);
             if (amount.Kind == CurrencyKind.Dollars)
             {
-                _lifetimeDollarCentsEarned = checked(_lifetimeDollarCentsEarned + amount.MinorUnits);
+                long nextLifetime = checked(_lifetimeDollarCentsEarned + amount.MinorUnits);
+                SetBalance(amount.Kind, next);
+                _lifetimeDollarCentsEarned = nextLifetime;
             }
             else
             {
-                _lifetimeCaratMilliUnitsEarned = checked(_lifetimeCaratMilliUnitsEarned + amount.MinorUnits);
+                long nextLifetime = checked(_lifetimeCaratMilliUnitsEarned + amount.MinorUnits);
+                SetBalance(amount.Kind, next);
+                _lifetimeCaratMilliUnitsEarned = nextLifetime;
             }
 
             Publish(amount.Kind, amount.MinorUnits, next, reason);
@@ -95,14 +98,17 @@ namespace StealEveryGem.Economy
             }
 
             long next = checked(balance - amount.MinorUnits);
-            SetBalance(amount.Kind, next);
             if (amount.Kind == CurrencyKind.Dollars)
             {
-                _lifetimeDollarCentsSpent = checked(_lifetimeDollarCentsSpent + amount.MinorUnits);
+                long nextLifetime = checked(_lifetimeDollarCentsSpent + amount.MinorUnits);
+                SetBalance(amount.Kind, next);
+                _lifetimeDollarCentsSpent = nextLifetime;
             }
             else
             {
-                _lifetimeCaratMilliUnitsSpent = checked(_lifetimeCaratMilliUnitsSpent + amount.MinorUnits);
+                long nextLifetime = checked(_lifetimeCaratMilliUnitsSpent + amount.MinorUnits);
+                SetBalance(amount.Kind, next);
+                _lifetimeCaratMilliUnitsSpent = nextLifetime;
             }
 
             Publish(amount.Kind, -amount.MinorUnits, next, reason);

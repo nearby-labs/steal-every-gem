@@ -146,26 +146,26 @@ namespace StealEveryGem.PlayableCore
                 new FacetBoardDefinition(FacetBoardId.Vault, "THE VAULT", ChamberId.Vault, new[]
                 {
                     VaultStone("hands", "HANDS", 30, null,
-                        Output("firm-grip", "Firm Grip", ToolId.BareHands, 500),
-                        Recharge("quick-wrists", "Quick Wrists", ToolId.BareHands, 500),
+                        Output("firm-grip", "Firm Grip", ToolId.BareHands, 500).Late(FacetEffectKind.AllToolOutput, 100, 2),
+                        Recharge("quick-wrists", "Quick Wrists", ToolId.BareHands, 500).Late(FacetEffectKind.AllToolOutput, 100, 2),
                         Bag("deep-cuffs", "Deep Cuffs"),
                         AllOutput("steady-work", "Steady Work", 150),
                         Carats("keen-eye", "Keen Eye"),
-                        Output("double-palm", "Double Palm", ToolId.BareHands, 800)),
+                        AllOutput("double-palm", "Double Palm", 100)),
                     VaultStone("bucket", "BUCKET", 32, ToolId.Bucket,
-                        Output("wide-rim", "Wide Rim", ToolId.Bucket, 500),
-                        Recharge("easy-swing", "Easy Swing", ToolId.Bucket, 500),
+                        Output("wide-rim", "Wide Rim", ToolId.Bucket, 500).Late(FacetEffectKind.AllToolOutput, 100),
+                        Recharge("easy-swing", "Easy Swing", ToolId.Bucket, 500).Late(FacetEffectKind.AllToolOutput, 100),
                         Value("blue-sieve", "Blue Sieve", GemTypeId.Sapphire),
                         Value("green-sieve", "Green Sieve", GemTypeId.Emerald),
                         Carats("sediment-check", "Sediment Check"),
-                        Output("heavy-base", "Heavy Base", ToolId.Bucket, 800)),
+                        Output("heavy-base", "Heavy Base", ToolId.Bucket, 800).Late(FacetEffectKind.AllToolOutput, 100, 2)),
                     VaultStone("suitcase", "SUITCASE", 34, ToolId.Suitcase,
-                        Output("extra-hinge", "Extra Hinge", ToolId.Suitcase, 500),
-                        Recharge("snap-latch", "Snap Latch", ToolId.Suitcase, 500),
+                        Output("extra-hinge", "Extra Hinge", ToolId.Suitcase, 500).Late(FacetEffectKind.AllToolOutput, 100),
+                        Recharge("snap-latch", "Snap Latch", ToolId.Suitcase, 500).Late(FacetEffectKind.AllToolOutput, 100),
                         Value("violet-lining", "Violet Lining", GemTypeId.Amethyst),
                         Value("scarlet-lining", "Scarlet Lining", GemTypeId.Ruby),
                         Carats("sorted-trays", "Sorted Trays"),
-                        Output("deep-shell", "Deep Shell", ToolId.Suitcase, 800)),
+                        Output("deep-shell", "Deep Shell", ToolId.Suitcase, 800).Late(FacetEffectKind.AllToolOutput, 100)),
                     VaultStone("gem-vac", "GEM VAC", 34, ToolId.GemVac,
                         Output("tuned-motor", "Tuned Motor", ToolId.GemVac, 500),
                         Output("flared-nozzle", "Flared Nozzle", ToolId.GemVac, 500),
@@ -202,11 +202,11 @@ namespace StealEveryGem.PlayableCore
                         Carats("sifting-pouch", "Sifting Pouch"),
                         Bag("false-bottom", "False Bottom")),
                     VaultStone("fence", "FENCE", 56, null,
-                        Value("sapphire-buyer", "Sapphire Buyer", GemTypeId.Sapphire),
-                        Value("emerald-buyer", "Emerald Buyer", GemTypeId.Emerald),
-                        Value("amethyst-buyer", "Amethyst Buyer", GemTypeId.Amethyst),
-                        Value("ruby-buyer", "Ruby Buyer", GemTypeId.Ruby),
-                        Value("diamond-buyer", "Diamond Buyer", GemTypeId.Diamond),
+                        Value("sapphire-buyer", "Sapphire Buyer", GemTypeId.Sapphire).Late(FacetEffectKind.AllGemValue, 100),
+                        Value("emerald-buyer", "Emerald Buyer", GemTypeId.Emerald).Late(FacetEffectKind.AllGemValue, 100),
+                        Value("amethyst-buyer", "Amethyst Buyer", GemTypeId.Amethyst).Late(FacetEffectKind.AllGemValue, 100),
+                        Value("ruby-buyer", "Ruby Buyer", GemTypeId.Ruby).Late(FacetEffectKind.AllGemValue, 100),
+                        Value("diamond-buyer", "Diamond Buyer", GemTypeId.Diamond).Late(FacetEffectKind.AllGemValue, 100),
                         AllValue("better-terms", "Better Terms", 200)),
                     VaultStone("drones", "DRONES", 30, null,
                         Bag("side-crates", "Side Crates"),
@@ -226,12 +226,12 @@ namespace StealEveryGem.PlayableCore
                         AllOutput("steady-aim", "Steady Aim", 200),
                         Output("heavy-charge", "Heavy Charge", ToolId.NetLauncher, 800)),
                     Stone(FacetBoardId.Strongroom, "lance", "LANCE", 20, 44, ToolId.TubeLance,
-                        Output("wider-bore", "Wider Bore", ToolId.TubeLance, 600),
-                        Output("smooth-pull", "Smooth Pull", ToolId.TubeLance, 600),
+                        Output("wider-bore", "Wider Bore", ToolId.TubeLance, 3_800),
+                        Output("smooth-pull", "Smooth Pull", ToolId.TubeLance, 3_800),
                         LateValue("wine-lining", "Wine Lining", GemTypeId.Garnet),
                         LateValue("dusk-lining", "Dusk Lining", GemTypeId.Tanzanite),
                         AllOutput("braced-stance", "Braced Stance", 200),
-                        Output("full-draw", "Full Draw", ToolId.TubeLance, 800)),
+                        Output("full-draw", "Full Draw", ToolId.TubeLance, 4_600)),
                     Stone(FacetBoardId.Strongroom, "intakes", "INTAKES", 16, 28, null,
                         Bag("deep-intake", "Deep Intake"),
                         AllOutput("strong-draft", "Strong Draft", 200),
@@ -254,11 +254,11 @@ namespace StealEveryGem.PlayableCore
                         Carats("crystal-heart", "Crystal Heart"),
                         LateValue("violet-core", "Violet Core", GemTypeId.Tanzanite)),
                     Stone(FacetBoardId.Strongroom, "strongroom", "STRONGROOM", 24, 62, null,
-                        LateValue("topaz-buyer", "Topaz Buyer", GemTypeId.Topaz),
-                        LateValue("aquamarine-buyer", "Aquamarine Buyer", GemTypeId.Aquamarine),
-                        LateValue("garnet-buyer", "Garnet Buyer", GemTypeId.Garnet),
-                        LateValue("tanzanite-buyer", "Tanzanite Buyer", GemTypeId.Tanzanite),
-                        LateValue("alexandrite-buyer", "Alexandrite Buyer", GemTypeId.Alexandrite),
+                        LateValue("topaz-buyer", "Topaz Buyer", GemTypeId.Topaz).Late(FacetEffectKind.AllGemValue, 100),
+                        LateValue("aquamarine-buyer", "Aquamarine Buyer", GemTypeId.Aquamarine).Late(FacetEffectKind.AllGemValue, 100),
+                        LateValue("garnet-buyer", "Garnet Buyer", GemTypeId.Garnet).Late(FacetEffectKind.AllGemValue, 100),
+                        LateValue("tanzanite-buyer", "Tanzanite Buyer", GemTypeId.Tanzanite).Late(FacetEffectKind.AllGemValue, 100),
+                        LateValue("alexandrite-buyer", "Alexandrite Buyer", GemTypeId.Alexandrite).Late(FacetEffectKind.AllGemValue, 100),
                         Bag("reinforced-base", "Reinforced Base")),
                 }),
                 new FacetBoardDefinition(FacetBoardId.Hoard, "THE HOARD", ChamberId.Hoard, new[]
@@ -300,16 +300,30 @@ namespace StealEveryGem.PlayableCore
 
         private readonly struct Track
         {
-            public Track(string slug, string name, FacetEffect effect)
+            private readonly FacetEffect effect;
+            private readonly FacetEffect? lateEffect;
+            private readonly int firstLateRank;
+
+            public Track(string slug, string name, FacetEffect effect, FacetEffect? lateEffect = null, int firstLateRank = 0)
             {
                 Slug = slug;
                 Name = name;
-                Effect = effect;
+                this.effect = effect;
+                this.lateEffect = lateEffect;
+                this.firstLateRank = firstLateRank;
             }
 
             public string Slug { get; }
             public string Name { get; }
-            public FacetEffect Effect { get; }
+
+            /// <summary>
+            /// Switches later ranks, III and IV by default, to another effect. Those cuts usually arrive after
+            /// the tool is outgrown or the gem is sold out, when the first effect would do nothing.
+            /// </summary>
+            public Track Late(FacetEffectKind kind, int basisPoints, int firstRank = 3) =>
+                new Track(Slug, Name, effect, new FacetEffect(kind, basisPoints), firstRank - 1);
+
+            public FacetEffect EffectAt(int rank) => lateEffect.HasValue && rank >= firstLateRank ? lateEffect.Value : effect;
         }
 
         private static Track Output(string slug, string name, ToolId tool, int basisPoints) =>
@@ -368,7 +382,7 @@ namespace StealEveryGem.PlayableCore
                 int rank = isCapstone ? 0 : i / FacetsPerRing;
                 string id = $"{stoneId}.{track.Slug}.{rank + 1}";
                 string displayName = isCapstone ? track.Name : $"{track.Name} {RankNames[rank]}";
-                var facet = new FacetDefinition(id, displayName, FacetList.Count, i, (ulong)costs[i], track.Effect, stone);
+                var facet = new FacetDefinition(id, displayName, FacetList.Count, i, (ulong)costs[i], track.EffectAt(rank), stone);
                 facets[i] = facet;
                 FacetList.Add(facet);
                 FacetsById.Add(id, facet);

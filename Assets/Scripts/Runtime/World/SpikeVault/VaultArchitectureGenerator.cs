@@ -27,6 +27,9 @@ namespace StealEveryGem.World.SpikeVault
             set => definition = value;
         }
 
+        /// <summary>The assigned definition, or the runtime fallback when none is assigned.</summary>
+        public VaultPrototypeDefinition ActiveDefinition => GetActiveDefinition();
+
         public bool GenerateOnEnable
         {
             get => generateOnEnable;
@@ -1079,10 +1082,11 @@ namespace StealEveryGem.World.SpikeVault
             Light keyLight = key.AddComponent<Light>();
             keyLight.type = LightType.Spot;
             keyLight.color = new Color(0.72f, 0.9f, 1f, 1f);
-            keyLight.intensity = 3.4f;
-            keyLight.range = 25f;
-            keyLight.spotAngle = 52f;
-            keyLight.shadows = LightShadows.Soft;
+            keyLight.intensity = 34f;
+            keyLight.range = 16f;
+            keyLight.spotAngle = 104f;
+            keyLight.innerSpotAngle = 58f;
+            keyLight.shadows = LightShadows.None;
 
             for (int i = 0; i < 4; i++)
             {
@@ -1094,10 +1098,13 @@ namespace StealEveryGem.World.SpikeVault
                 GameObject pendant = CreateGeneratedChild(lightRoot, "WarmPendant" + (i + 1));
                 pendant.transform.localPosition = pendantPosition;
                 Light pendantLight = pendant.AddComponent<Light>();
-                pendantLight.type = LightType.Point;
+                pendant.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                pendantLight.type = LightType.Spot;
                 pendantLight.color = new Color(1f, 0.66f, 0.34f, 1f);
-                pendantLight.intensity = 1.15f;
-                pendantLight.range = 7.5f;
+                pendantLight.intensity = 20f;
+                pendantLight.range = 9f;
+                pendantLight.spotAngle = 128f;
+                pendantLight.innerSpotAngle = 70f;
                 pendantLight.shadows = LightShadows.None;
             }
 

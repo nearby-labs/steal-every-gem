@@ -23,7 +23,7 @@ namespace StealEveryGem.VerticalSlice
     /// events through the normal event bus, and keeps continuous tool/gem audio spatialized and bounded.
     /// </summary>
     [DefaultExecutionOrder(1100)]
-    public sealed class VerticalSliceAudio : MonoBehaviour
+    public sealed class VerticalSliceAudio : MonoBehaviour, IVerticalSliceAudioSink, IVerticalSliceAdaptiveAudioSink
     {
         private const ulong IsolatedRuntimeSeed = 902082309148230917UL;
         private const float QualityEvaluationIntervalSeconds = 2.0f;
@@ -590,20 +590,20 @@ namespace StealEveryGem.VerticalSlice
 
         public static DataChamberId MapChamber(PlayableChamberId chamber)
         {
-            int index = Mathf.Clamp((int)chamber, 0, 2) + 1;
-            return (DataChamberId)index;
+            int index = Mathf.Clamp((int)chamber, 0, 2);
+            return VerticalSliceIdMap.ToDataChamberId((PlayableChamberId)index);
         }
 
         public static DataToolId MapTool(PlayableToolId tool)
         {
-            int index = Mathf.Clamp((int)tool, 0, EconomyCatalog.ToolCount - 1) + 1;
-            return (DataToolId)index;
+            int index = Mathf.Clamp((int)tool, 0, EconomyCatalog.ToolCount - 1);
+            return VerticalSliceIdMap.ToDataToolId((PlayableToolId)index);
         }
 
         public static DataGemId MapGem(GemTypeId gem)
         {
-            int index = Mathf.Clamp((int)gem, 0, GemCatalog.GemTypeCount - 1) + 1;
-            return (DataGemId)index;
+            int index = Mathf.Clamp((int)gem, 0, GemCatalog.GemTypeCount - 1);
+            return VerticalSliceIdMap.ToDataGemId((GemTypeId)index);
         }
 
         public static float ComputeRemaining01(ulong remainingGems, ulong totalGems)
