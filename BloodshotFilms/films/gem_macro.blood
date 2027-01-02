@@ -1,0 +1,234 @@
+/// Gem Macro. A slow macro study of original faceted stones in a dense jeweled bed.
+/// Silent material/key-art reference. Try --params, then --set palette_seed=91 or --set lens_shift=0.4.
+namespace bloodshot.gem_macro
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+priv fn p(radius: f32, height: f32) -> bloodshot.Profile3D { bloodshot.profile3d(radius, height) }
+
+priv const DURATION_MS: u64 = 4000
+priv const GEM_COUNT: i64 = 72
+priv const PALETTE_SEED: i64 = 6203
+priv const LENS_SHIFT: f64 = 0.0
+priv const EXPOSURE: f64 = 1.22
+
+@derive(Copy)
+priv struct Settings {
+    gem_count: u32
+    palette_seed: u32
+    lens_shift: f32
+    exposure: f32
+}
+
+priv fn controls(mut params: bloodshot.FilmParams) -> Settings fails { bloodshot.Error } {
+    let count = params.integer(bloodshot.IntParam {
+        name: "gem_count", domain: .Sim, initial: GEM_COUNT, min: 18, max: 180
+        unit: "gems", help: "Deterministic visible hero stones in the macro bed"
+    })?
+    let seed = params.integer(bloodshot.IntParam {
+        name: "palette_seed", domain: .Sim, initial: PALETTE_SEED, min: 1, max: 999999
+        help: "Seed for stone placement, scale, rotation, and color variation"
+    })?
+    let shift = params.float(bloodshot.FloatParam {
+        name: "lens_shift", domain: .Camera, initial: LENS_SHIFT, min: -1.2, max: 1.2
+        unit: "m", help: "Lateral offset of the macro camera path"
+    })?
+    let exposure = params.float(bloodshot.FloatParam {
+        name: "exposure", domain: .Look, initial: EXPOSURE, min: 0.5, max: 2.5
+        help: "Linear plate exposure multiplier"
+    })?
+    Settings {
+        gem_count: count.to_u32(), palette_seed: seed.to_u32()
+        lens_shift: shift.to_f32(), exposure: exposure.to_f32()
+    }
+}
+
+@derive(Copy)
+pub struct Rig {
+    priv settings: Settings
+    priv gem_round: bloodshot.MeshId
+    priv gem_shard: bloodshot.MeshId
+    priv bed: bloodshot.MeshId
+    priv shell: bloodshot.MeshId
+    priv panel: bloodshot.MeshId
+}
+
+priv fn gem_round_mesh() -> bloodshot.Mesh3D {
+    bloodshot.Mesh3D.lathe([
+        p(0.0, 0.0), p(0.16, 0.025), p(0.31, 0.12), p(0.36, 0.24)
+        p(0.30, 0.36), p(0.18, 0.43), p(0.15, 0.49), p(0.0, 0.49)
+    ], 8)
+}
+
+priv fn gem_shard_mesh() -> bloodshot.Mesh3D {
+    bloodshot.Mesh3D.lathe([
+        p(0.0, 0.0), p(0.12, 0.04), p(0.24, 0.16), p(0.21, 0.35)
+        p(0.13, 0.52), p(0.0, 0.66)
+    ], 6)
+}
+
+priv fn macro_bed_mesh() -> bloodshot.Mesh3D {
+    bloodshot.Mesh3D.lathe_scalloped([
+        p(0.0, -0.25), p(2.75, -0.25), p(2.95, -0.10), p(2.65, 0.03)
+        p(1.75, 0.10), p(0.85, 0.02), p(0.0, -0.03)
+    ], [0.0, 0.012, 0.03, 0.06, 0.09, 0.04, 0.0], bloodshot.ScallopOptions {
+        segments: 72u32, flutes: 17u32, shape_power: 1.45, crease_deg: 26.0
+    })
+}
+
+priv fn palette(index: u32, seed: u32) -> bloodshot.V3 {
+    let n = bloodshot.Noise { seed }
+    let jitter = (n.hash1((index * 9u32) + 13u32) - 0.5) * 0.065
+    let kind = index % 6u32
+    if kind == 0u32 { return v(0.018 + jitter, 0.095 + jitter, 0.46) }
+    if kind == 1u32 { return v(0.006 + jitter, 0.29, 0.12 + jitter) }
+    if kind == 2u32 { return v(0.15 + jitter, 0.04, 0.34 + jitter) }
+    if kind == 3u32 { return v(0.43 + jitter, 0.018, 0.07) }
+    if kind == 4u32 { return v(0.50 + jitter, 0.20, 0.025) }
+    v(0.60 + jitter, 0.75 + jitter, 0.90)
+}
+
+priv fn gem_material(color: bloodshot.V3, transmission: f32) -> bloodshot.Material3D {
+    bloodshot.Material3D {
+        albedo: color, roughness: 0.11, clearcoat: 0.34, coat_roughness: 0.055
+        base_ior: 1.48, ior: 1.53, transmission, transmission_roughness: 0.025
+        sigma_a: v(0.075, 0.032, 0.018), transparent_shadows: true
+    }
+}
+
+priv fn gem_pose(seed: u32, i: u32, t_s: f32) -> bloodshot.Transform3D {
+    let n = bloodshot.Noise { seed }
+    if i == 0u32 {
+        let breathe = 0.006 * std.f32.sin(t_s * 1.7)
+        return bloodshot.Transform3D.at(v(0.0, 0.02 + breathe, 0.0)).scaled(0.52, 0.64, 0.52).rotated_about(v(0.0, 1.0, 0.0), 0.35)
+    }
+    let a = n.hash1((i * 5u32) + 1u32) * std.f32.TAU
+    let radius = 1.95 * std.f32.sqrt(n.hash1((i * 5u32) + 2u32))
+    let x = std.f32.cos(a) * radius
+    let z = std.f32.sin(a) * radius
+    let scale = 0.20 + 0.20 * n.hash1((i * 5u32) + 3u32)
+    let yaw = n.hash1((i * 5u32) + 4u32) * std.f32.TAU
+    let lean = (n.hash1((i * 5u32) + 5u32) - 0.5) * 0.22
+    let pos = v(x, -0.01 + 0.025 * n.hash1((i * 5u32) + 6u32), z)
+    bloodshot.Transform3D.at(pos).scaled(scale, scale * (1.0 + 0.55 * n.hash1((i * 5u32) + 7u32)), scale).rotated_about(v(0.0, 0.0, 1.0), lean).rotated_about(v(0.0, 1.0, 0.0), yaw)
+}
+
+priv fn camera(t_s: f32, shift: f32) -> bloodshot.Camera3D {
+    let u = bloodshot.ease_at(bloodshot.Ease.whip(), ui.clamp01(t_s / 3.8))
+    let eye = v(-2.35 + 1.20*u + shift, 0.76 + 0.12*u, 3.00 - 0.75*u)
+    let aim = v(0.10 + 0.20*u + shift * 0.35, 0.25, -0.05)
+    let forward = aim.sub(eye).unit()
+    let focus_point = v(0.0, 0.33, 0.0)
+    let focus = focus_point.sub(eye).dot(forward)
+    bloodshot.Camera3D.photograph(eye, aim, focus, 0.024, 0.072, 3.2)
+}
+
+priv fn expose(r: Rig, mut s: bloodshot.Scene3D, open_cam: bloodshot.Camera3D, close_cam: bloodshot.Camera3D, t_s: f32) {
+    s.begin_shutter(open_cam, close_cam, bloodshot.Trace3D {
+        spp: 32u32, bounces: 6u32, sample_key: .Some(6203u64)
+        denoise_passes: 3u32, coverage_filter: 0.62
+        environment: v(0.006, 0.009, 0.014), exposure: r.settings.exposure
+    })
+
+    s.instance(r.shell, bloodshot.Transform3D {}, bloodshot.Material3D {
+        albedo: v(0.008, 0.014, 0.020), roughness: 0.64
+    })
+    s.instance(r.bed, bloodshot.Transform3D.at(v(0.0, -0.20, 0.0)), bloodshot.Material3D {
+        albedo: v(0.012, 0.026, 0.060), roughness: 0.30, clearcoat: 0.16
+        grain: .Agate, texture_strength: 0.38, texture_scale: 3.4
+    })
+
+    for i in 0u32..r.settings.gem_count {
+        let color = palette(i, r.settings.palette_seed)
+        let mesh = if i % 3u32 == 0u32 { r.gem_shard } else { r.gem_round }
+        let transmission = if i == 0u32 { 0.90 } else if i % 4u32 == 0u32 { 0.68 } else { 0.42 }
+        s.instance(mesh, gem_pose(r.settings.palette_seed, i, t_s), gem_material(color, transmission))
+    }
+
+    let up = v(0.0, 1.0, 0.0)
+    let target = v(0.0, 0.16, 0.0)
+    s.area_light(r.panel, v(-2.8, 3.3, 2.7), target, up, 1.45, 1.15, v(92.0, 66.0, 40.0))
+    s.area_light(r.panel, v(2.4, 2.2, 1.4), target, up, 0.9, 1.8, v(18.0, 50.0, 92.0))
+    s.area_light(r.panel, v(0.4, 1.5, -2.8), target, up, 1.3, 0.8, v(12.0, 46.0, 58.0))
+    s.point_light(r.panel, bloodshot.PointLight3D {
+        position: v(-0.55, 0.55, 0.7), intensity: v(2.5, 5.0, 9.0)
+        softening2: 0.015, radius: 0.08
+    })
+}
+
+impl bloodshot.Painter for Rig {
+    fn draw(r: Rig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        v.stack("gem macro", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            let t_s = bloodshot.secs(sample.t_ns)
+            let open_cam = camera(t_s, r.settings.lens_shift)
+            let close_cam = camera(t_s + stage.shutter_s, r.settings.lens_shift)
+            expose(r, mut stage.scene3d, open_cam, close_cam, t_s)
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
+                log_contrast: 1.10, bloom_threshold: 1.10, bloom_intensity: 0.065
+                bloom_radius_px: 18.0, vignette: 0.24
+            }.with_grain_frame(sample.frame, 0))
+        }
+    }
+}
+
+priv fn film(settings: Settings) -> bloodshot.Scene<Rig> fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let rig = Rig {
+        settings,
+        gem_round: g.add(gem_round_mesh()), gem_shard: g.add(gem_shard_mesh())
+        bed: g.add(macro_bed_mesh()), shell: g.add(bloodshot.Mesh3D.cyclorama(9.0, 4.0, -4.5, 3.0, 4.0))
+        panel: g.add(bloodshot.Mesh3D.panel())
+    }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Contact")
+    seq.seek(bloodshot.ms(1450))
+    let _ = seq.beat("Internal color")
+    seq.seek(bloodshot.ms(2900))
+    let _ = seq.beat("Hold")
+    seq.seek(bloodshot.ms(DURATION_MS))
+    bloodshot.Scene<Rig> {
+        title: "Gem Macro", duration_ns: bloodshot.ms(DURATION_MS), rig: move rig, geometry: move g
+        spec: bloodshot.CanvasSpec.hd1080p60(), tl: seq.compile_timeline()?, audio: []
+    }
+}
+
+priv fn default_settings() -> Settings {
+    Settings {
+        gem_count: GEM_COUNT.to_u32(), palette_seed: PALETTE_SEED.to_u32()
+        lens_shift: LENS_SHIFT.to_f32(), exposure: EXPOSURE.to_f32()
+    }
+}
+
+priv fn is_default(s: Settings) -> bool {
+    let d = default_settings()
+    s.gem_count == d.gem_count && s.palette_seed == d.palette_seed && s.lens_shift == d.lens_shift && s.exposure == d.exposure
+}
+
+/// Build Gem Macro with default controls (used by golden/catalog tooling).
+pub fn gem_macro_scene() -> bloodshot.Scene<Rig> fails { bloodshot.Error } {
+    film(default_settings())?
+}
+
+priv fn bind_controls(mut p: bloodshot.FilmParams) -> Result<Settings, bloodshot.Error> {
+    try { .Ok(controls(mut p)?) } catch { e => .Err(e) }
+}
+
+priv fn build_film(s: Settings) -> Result<bloodshot.Scene<Rig>, bloodshot.Error> {
+    try {
+        .Ok(if is_default(s) { gem_macro_scene()? } else { film(s)? })
+    } catch {
+        e => .Err(e)
+    }
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    bloodshot.run_parametric_cli(args, bind_controls, build_film)
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}

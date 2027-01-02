@@ -3,6 +3,7 @@
   "rootNamespace": "StealEveryGem.Tests",
   "references": [
     "StealEveryGem.Runtime",
+    "StealEveryGem.TestSupport",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

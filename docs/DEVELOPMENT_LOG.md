@@ -1,5 +1,37 @@
 # Development Log and Prioritized Backlog
 
+## 2027-01-02 — Integrated multi-chamber vertical-slice checkpoint
+
+### Completed in this checkpoint
+
+- Merged all 12 specialist implementation lanes into the playable integration branch: modular core services, exact economy, world ledger, player input/tools, machine automation topology, progression/achievements, advanced audio, UI, VFX, world generation, co-op netcode foundations, and Bloodshot cinematic integration sources.
+- Merged the full functional FACETS implementation: 3 boards, 20 stones, 416 cuts, exact documented carat budgets, chamber-gated Strongroom/Hoard boards, permanent deterministic effects, board UI, and exact save validation.
+- Merged the adversarial multi-chamber QA harness and two integrity waves. Unity EditMode is currently 316/316 after merging modular runtime composition.
+- Implemented chamber descent through the rope anchor, one-way Vault → Strongroom → Hoard progression, chamber-specific gem populations/colors/density, hatch gating from fenced rather than merely extracted ledgers, and final completion only after all three chambers are fenced.
+- Hardened save integrity: exact per-gem conservation, chamber ownership of gem types, capacity bounds, future-chamber exclusion, malformed burst arrays, legacy visual snapshots, cross-chamber visual metadata, and duplicated unfenced gems in completed chambers are rejected atomically.
+- Implemented click-tool independent cooldowns and fractional carry, hold-tool stream extraction, exact burst/cooldown persistence, and accumulator reset on bag fill/extraction interruption.
+- Merged procedural vault presentation upgrade: Forward+-aware custom lighting, vault dressing geometry, stained glass/architectural detail, station silhouette improvements, per-gem visual variation, and CPU-renderer quality scaling.
+- Merged modular vertical-slice composition: foundation catalog/event runtime, toolbelt adapter, audio event adapter, camera-feel adapter, HUD presenter, vault layout anchor adapter, and tool-use bridge while preserving `PlayableCore.GameSimulation` as authoritative.
+- Prevented the isolated UI lane from starting a second title-menu runtime beneath the integrated playable player.
+- Linux player build succeeds after the runtime-composition merge at roughly 407 MiB uncompressed; live player validation is the next gate.
+
+### Active integration lanes not yet merged
+
+- Bloodshot cinematic production/package validation (`feature/bloodshot-cinematic-pipeline`).
+- First machine automation gameplay loop (`feature/machine-automation-gameplay`).
+- Objective/rare-content progression slice (`feature/progression-content-slice`).
+- Advanced adaptive audio integration (`feature/adaptive-audio-integration`).
+- FACETS balance fast-forward pass (`feature/facets-balance-pass`).
+
+### Current honest risks
+
+- The merged presentation upgrade is compile/test green but has not yet been visually validated in the actual Unity player on this machine.
+- The modular runtime composition is EditMode green but still needs real input/audio/save/play validation in the Linux player.
+- Advanced specialist services are present and tested in isolation, but many remain dormant until machine/progression/audio/cinematic integration lanes land.
+- Strongroom/Hoard share the same room architecture rather than distinct physical chambers.
+- Machine cargo is not yet part of the playable-core save invariant; when machine transport becomes active, its in-transit payload state must be represented explicitly in save validation.
+- llvmpipe input latency and presentation cost remain the central performance threats; no GPU is attached to this environment.
+
 ## 2027-01-01 — Session kickoff
 
 ### Completed
@@ -19,6 +51,8 @@
 - Targeted deep research completed 8/8 and is integrated under `docs/research/deep`; it corrected FACETS structure to 3 boards / 20 stones / 416 cuts, refined exact bag/tool/economy anchors, machine behavior, video-derived pacing, procedural art direction, audio architecture, and Unity 7 Linux constraints.
 - `feature/core-playable-prototype` now contains a deterministic pure-C# economy/ledger oracle with exact 15-gem, 9-tool, 44-bag, 1M/10M/100M structure and 10/10 passing Unity EditMode tests. It is an independent correctness oracle, not the final service architecture.
 - `integration/core-foundation` merges the foundation contracts into current main, moves foundation tests into Unity-visible `Assets/Tests`, corrects first-pass data anchors from deep research, compiles in Unity 7000.0b2, and passes 20/20 Unity EditMode tests.
+
+- `feature/vault-presentation-v2` adds the procedural vault dressing (`VaultPresentation`, `VaultDressingGeometry`, `VaultSurfacePalette`). `SEG_ProceduralSimpleLit` now uses URP's Forward+ light loop; before this, station, pendant and skylight lights had no effect on it in the PC renderer. Hardware and software-renderer budgets live in `VaultPresentationProfile`. It was authored without a Unity license: Unity batch compile, EditMode/PlayMode runs and a player build are still required.
 
 ### Current priorities
 

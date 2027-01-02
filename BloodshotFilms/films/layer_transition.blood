@@ -1,0 +1,295 @@
+/// Layer Transition. A camera descends through five original colored strata collars in a counting shaft.
+/// The bands are cinematic shorthand for exact gameplay layers, not a representation of logical gem count.
+/// Try --params, then --set camera_bank=0.9 or --set strata_seed=77.
+namespace bloodshot.layer_transition
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+priv fn p(radius: f32, height: f32) -> bloodshot.Profile3D { bloodshot.profile3d(radius, height) }
+
+priv const DURATION_MS: u64 = 5000
+priv const DESCENT_MS: u64 = 420
+priv const STRATA_SEED: i64 = 6409
+priv const GEM_COUNT: i64 = 13
+priv const CAMERA_BANK: f64 = 0.58
+priv const EXPOSURE: f64 = 1.35
+
+@derive(Copy)
+priv struct Settings {
+    descent_ms: u64
+    strata_seed: u32
+    gem_count: u32
+    camera_bank: f32
+    exposure: f32
+}
+
+priv fn controls(mut params: bloodshot.FilmParams) -> Settings fails { bloodshot.Error } {
+    let descent = params.time_ms(bloodshot.TimeParam {
+        name: "descent_ms", domain: .Edit, default_ms: DESCENT_MS, min_ms: 0, max_ms: 1600
+        duration_ms: .Some(4100), help: "Start of the vertical descent"
+    })?
+    let seed = params.integer(bloodshot.IntParam {
+        name: "strata_seed", domain: .Sim, initial: STRATA_SEED, min: 1, max: 999999
+        help: "Seed for embedded stones and collar imperfections"
+    })?
+    let count = params.integer(bloodshot.IntParam {
+        name: "gem_count", domain: .Sim, initial: GEM_COUNT, min: 4, max: 36
+        unit: "gems/layer", help: "Deterministic embedded hero stones per stratum"
+    })?
+    let bank = params.float(bloodshot.FloatParam {
+        name: "camera_bank", domain: .Camera, initial: CAMERA_BANK, min: 0.0, max: 1.2
+        unit: "m", help: "Lateral offset of the descent path inside the central shaft"
+    })?
+    let exposure = params.float(bloodshot.FloatParam {
+        name: "exposure", domain: .Look, initial: EXPOSURE, min: 0.45, max: 2.4
+        help: "Linear plate exposure multiplier"
+    })?
+    Settings {
+        descent_ms: descent, strata_seed: seed.to_u32(), gem_count: count.to_u32()
+        camera_bank: bank.to_f32(), exposure: exposure.to_f32()
+    }
+}
+
+@derive(Copy)
+pub struct Rig {
+    priv settings: Settings
+    priv gem_round: bloodshot.MeshId
+    priv gem_shard: bloodshot.MeshId
+    priv collar: bloodshot.MeshId
+    priv shaft: bloodshot.MeshId
+    priv marker: bloodshot.MeshId
+    priv panel: bloodshot.MeshId
+    priv gate: bloodshot.MeshId
+}
+
+priv fn gem_round_mesh() -> bloodshot.Mesh3D {
+    bloodshot.Mesh3D.lathe([
+        p(0.0, 0.0), p(0.16, 0.025), p(0.31, 0.12), p(0.36, 0.24)
+        p(0.30, 0.36), p(0.18, 0.43), p(0.15, 0.49), p(0.0, 0.49)
+    ], 8)
+}
+
+priv fn gem_shard_mesh() -> bloodshot.Mesh3D {
+    bloodshot.Mesh3D.lathe([
+        p(0.0, 0.0), p(0.12, 0.04), p(0.24, 0.16), p(0.21, 0.35)
+        p(0.13, 0.52), p(0.0, 0.66)
+    ], 6)
+}
+
+priv fn shaft_mesh() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    for i in 0u32..8u32 {
+        let a = i.to_f32() * std.f32.TAU / 8.0
+        let x = std.f32.cos(a) * 4.55
+        let z = std.f32.sin(a) * 4.55
+        m.push_tube(v(x, -7.35, z), v(x, 4.85, z), bloodshot.TubeOptions { r0: 0.09, r1: 0.09, segments: 12 })
+        let b = a + std.f32.TAU / 8.0
+        m.push_tube(v(x, 4.25, z), v(std.f32.cos(b) * 4.55, 4.25, std.f32.sin(b) * 4.55), bloodshot.TubeOptions { r0: 0.045, r1: 0.045, segments: 8 })
+        m.push_tube(v(x, -6.95, z), v(std.f32.cos(b) * 4.55, -6.95, std.f32.sin(b) * 4.55), bloodshot.TubeOptions { r0: 0.045, r1: 0.045, segments: 8 })
+    }
+    m
+}
+
+priv fn layer_color(layer: u32) -> bloodshot.V3 {
+    if layer == 0u32 { return v(0.018, 0.105, 0.42) }
+    if layer == 1u32 { return v(0.010, 0.27, 0.11) }
+    if layer == 2u32 { return v(0.14, 0.045, 0.33) }
+    if layer == 3u32 { return v(0.40, 0.018, 0.07) }
+    v(0.48, 0.64, 0.78)
+}
+
+priv fn layer_y(layer: u32) -> f32 { 3.8 - layer.to_f32() * 2.0 }
+
+priv fn collar_material(layer: u32) -> bloodshot.Material3D {
+    let c = layer_color(layer)
+    bloodshot.Material3D {
+        albedo: c.mul(0.72), roughness: 0.34, clearcoat: 0.18, coat_roughness: 0.12
+        grain: .Agate, texture_strength: 0.38, texture_scale: 2.2
+    }
+}
+
+priv fn gem_material(color: bloodshot.V3, transmission: f32) -> bloodshot.Material3D {
+    bloodshot.Material3D {
+        albedo: color, roughness: 0.15, clearcoat: 0.28, coat_roughness: 0.07
+        base_ior: 1.48, ior: 1.52, transmission, transmission_roughness: 0.035
+        sigma_a: v(0.10, 0.045, 0.020), transparent_shadows: true
+    }
+}
+
+priv fn embedded_pose(seed: u32, layer: u32, j: u32) -> bloodshot.Transform3D {
+    let n = bloodshot.Noise { seed: seed + layer * 101u32 }
+    let i = layer * 1000u32 + j
+    let a = n.hash1((i * 5u32) + 1u32) * std.f32.TAU
+    let radius = 1.78 + 2.30 * n.hash1((i * 5u32) + 2u32)
+    let x = std.f32.cos(a) * radius
+    let z = std.f32.sin(a) * radius
+    let scale = 0.11 + 0.10 * n.hash1((i * 5u32) + 3u32)
+    let yaw = n.hash1((i * 5u32) + 4u32) * std.f32.TAU
+    bloodshot.Transform3D.at(v(x, layer_y(layer) + 0.22, z)).scaled(scale, scale * 1.25, scale).rotated_about(v(0.0, 1.0, 0.0), yaw)
+}
+
+priv fn descent_u(settings: Settings, t_s: f32) -> f32 {
+    let start = settings.descent_ms.to_f32() / 1000.0
+    bloodshot.ease_at(bloodshot.Ease.whip(), ui.clamp01((t_s - start) / 4.10))
+}
+
+priv fn camera(settings: Settings, t_s: f32) -> bloodshot.Camera3D {
+    let u = descent_u(settings, t_s)
+    let angle = 0.32 + u * 1.25
+    let x = std.f32.cos(angle) * settings.camera_bank
+    let z = std.f32.sin(angle) * settings.camera_bank
+    let y = 5.45 - 10.45*u
+    let eye = v(x, y, z)
+    let aim = v(x * 0.22, y - 3.2, z * 0.22)
+    bloodshot.Camera3D.photograph(eye, aim, 3.2, 0.024, 0.030, 4.8)
+}
+
+priv fn expose(r: Rig, mut s: bloodshot.Scene3D, open_cam: bloodshot.Camera3D, close_cam: bloodshot.Camera3D, t_s: f32) {
+    s.begin_shutter(open_cam, close_cam, bloodshot.Trace3D {
+        spp: 24u32, bounces: 5u32, sample_key: .Some(6409u64)
+        denoise_passes: 2u32, coverage_filter: 0.55
+        environment: v(0.006, 0.010, 0.016), exposure: r.settings.exposure
+        fog: bloodshot.Fog {
+            density: 0.035, height_falloff: 0.08, base_y: -1.0, start_m: 0.5
+            max_opacity: 0.32, color: v(0.012, 0.035, 0.060), variation: 0.16, frequency: 0.25
+        }
+    })
+
+    let brass = bloodshot.Material3D {
+        albedo: v(0.38, 0.16, 0.040), metallic: 0.86, roughness: 0.30
+        clearcoat: 0.12, coat_roughness: 0.16, grain: .Tarnish, texture_strength: 0.35, texture_scale: 4.0
+    }
+    s.instance(r.shaft, bloodshot.Transform3D {}, brass)
+
+    for layer in 0u32..5u32 {
+        s.instance(r.collar, bloodshot.Transform3D.at(v(0.0, layer_y(layer), 0.0)), collar_material(layer))
+        s.instance(r.marker, bloodshot.Transform3D.at(v(0.0, layer_y(layer) - 0.24, 0.0)), bloodshot.Material3D {
+            albedo: v(0.02, 0.025, 0.03), metallic: 0.72, roughness: 0.26
+        })
+        for j in 0u32..r.settings.gem_count {
+            let color = layer_color(layer)
+            let mesh = if j % 3u32 == 0u32 { r.gem_shard } else { r.gem_round }
+            s.instance(mesh, embedded_pose(r.settings.strata_seed, layer, j), gem_material(color, 0.55))
+        }
+    }
+
+    let up = v(0.0, 1.0, 0.0)
+    let target = v(0.0, 0.0, 0.0)
+    s.area_light(r.panel, v(-2.8, 6.2, 3.1), target, up, 2.5, 2.0, v(95.0, 68.0, 42.0))
+    s.area_light(r.panel, v(3.4, 1.8, 2.5), target, up, 1.6, 2.5, v(20.0, 56.0, 105.0))
+    s.area_light(r.panel, v(-2.4, -3.4, 2.5), target, up, 2.2, 1.2, v(24.0, 82.0, 92.0))
+    s.point_light(r.panel, bloodshot.PointLight3D {
+        position: v(0.0, 5.15, 0.0), intensity: v(9.0, 13.0, 17.0)
+        softening2: 0.04, radius: 0.16
+    })
+
+    // The descent resolves on a visible lower aperture rather than empty blackness.
+    // Thin-wall dielectric emission remains a transmitting surface, so it shades
+    // like a lit glass membrane instead of becoming an unshaded opaque emitter.
+    let gate_on = descent_u(r.settings, t_s)
+    s.instance(r.gate, bloodshot.Transform3D.at(v(0.0, -7.20, 0.0)), bloodshot.Material3D {
+        albedo: v(0.010, 0.030, 0.045), roughness: 0.10
+        ior: 1.42, transmission: 0.92, thin_thickness: 0.012, transparent_shadows: true
+        emission: v(0.40, 1.65, 2.45).mul(0.10 + 1.15 * gate_on)
+    })
+    s.point_light(r.panel, bloodshot.PointLight3D {
+        position: v(0.0, -6.75, 0.0), intensity: v(2.0, 9.0, 14.0).mul(0.10 + 0.75 * gate_on)
+        softening2: 0.08, radius: 0.22
+    })
+}
+
+impl bloodshot.Painter for Rig {
+    fn draw(r: Rig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        v.stack("layer transition", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            let t_s = bloodshot.secs(sample.t_ns)
+            let open_cam = camera(r.settings, t_s)
+            let close_cam = camera(r.settings, t_s + stage.shutter_s)
+            expose(r, mut stage.scene3d, open_cam, close_cam, t_s)
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
+                log_contrast: 1.09, bloom_threshold: 1.15, bloom_intensity: 0.055
+                bloom_radius_px: 20.0, vignette: 0.23
+            }.with_grain_frame(sample.frame, 0))
+        }
+    }
+}
+
+priv fn build_scene(settings: Settings, path: Option<str>) -> bloodshot.Scene<Rig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let rig = Rig {
+        settings,
+        gem_round: g.add(gem_round_mesh()), gem_shard: g.add(gem_shard_mesh())
+        collar: g.add(bloodshot.Mesh3D.ring(1.48, 4.68, 0.36, 0.05, 96))
+        shaft: g.add(shaft_mesh()), marker: g.add(bloodshot.Mesh3D.ring(1.42, 1.52, 0.16, 0.025, 64))
+        panel: g.add(bloodshot.Mesh3D.panel()), gate: g.add(bloodshot.Mesh3D.disc(1.40, 96))
+    }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Upper seam")
+    seq.seek(bloodshot.ms(settings.descent_ms + 850))
+    let _ = seq.beat("Green")
+    seq.seek(bloodshot.ms(settings.descent_ms + 1700))
+    let _ = seq.beat("Violet")
+    seq.seek(bloodshot.ms(settings.descent_ms + 2550))
+    let _ = seq.beat("Red")
+    seq.seek(bloodshot.ms(settings.descent_ms + 3400))
+    let _ = seq.beat("Pale depth")
+    seq.seek(bloodshot.ms(DURATION_MS))
+    let clips: Vec<bloodshot.AudioClip> = match path {
+        .Some(wav) => {
+            let start = settings.descent_ms.to_f64() / 1000.0
+            let track = audio.sfx.Track.new(bloodshot.ms(DURATION_MS), 48000u32)
+            track.add_harmonic_tick(start, 330.0, -0.25, -18.0)
+            track.add_harmonic_tick(start + 0.84, 392.0, 0.16, -18.0)
+            track.add_harmonic_tick(start + 1.68, 466.16, -0.12, -17.0)
+            track.add_harmonic_tick(start + 2.52, 554.37, 0.22, -16.0)
+            track.add_harmonic_tick(start + 3.36, 659.25, -0.20, -15.0)
+            track.add_anticipation_riser(start + 2.30, 1.05, -24.0)
+            track.add_cinema_impact(start + 4.10, 0.64, -11.5)
+            bloodshot.write_wav_i16(wav, track.master_clean(-16.5, -1.6))?
+            [bloodshot.AudioClip.single(wav)]
+        }
+        .None => []
+    }
+    bloodshot.Scene<Rig> {
+        title: "Layer Transition", duration_ns: bloodshot.ms(DURATION_MS), rig: move rig, geometry: move g
+        spec: bloodshot.CanvasSpec.hd1080p60(), tl: seq.compile_timeline()?, audio: clips
+    }
+}
+
+priv fn default_settings() -> Settings {
+    Settings {
+        descent_ms: DESCENT_MS, strata_seed: STRATA_SEED.to_u32(), gem_count: GEM_COUNT.to_u32()
+        camera_bank: CAMERA_BANK.to_f32(), exposure: EXPOSURE.to_f32()
+    }
+}
+
+/// Build Layer Transition with default controls (used by golden/catalog tooling).
+pub fn layer_transition_scene() -> bloodshot.Scene<Rig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    build_scene(default_settings(), .Some("target/layer_transition.wav"))?
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let settings = controls(mut params)?
+        let .Some(opts) = params.finish()? else { return 0u8 }
+        if !opts.uses_audio() {
+            return bloodshot.run_scene_cli(build_scene(settings, .None)?, opts)
+        }
+        let tmp_dir = std.sys.temp_dir()
+        let (pid, nonce) = std.sys.Fs.temp_seed("layer-transition")
+        let wav = std.path.join_in(std.path.host_flavor(), tmp_dir, "bloodshot-layer-transition-${pid}-${nonce}.wav")
+        defer { std.sys.Fs.remove(wav) ?? () }
+        bloodshot.run_scene_cli(build_scene(settings, .Some(wav.clone()))?, opts)
+    } catch {
+        e => { std.sys.Stdio.eprintln("Layer Transition: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}
