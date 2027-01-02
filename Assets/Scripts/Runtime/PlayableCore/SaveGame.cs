@@ -178,7 +178,7 @@ namespace StealEveryGem.PlayableCore
             RestoreChamber(simulation, ChamberId.Strongroom, data.StrongroomRemaining);
             RestoreChamber(simulation, ChamberId.Hoard, data.HoardRemaining);
             ValidateRestoredProgression(simulation, validationMode);
-            ValidateVisualSnapshotMetadata(data);
+            ValidateVisualSnapshotMetadata(data, simulation, validationMode);
             return simulation;
         }
 
@@ -415,7 +415,7 @@ namespace StealEveryGem.PlayableCore
             }
         }
 
-        private static void ValidateVisualSnapshotMetadata(GameSaveData data)
+        private static void ValidateVisualSnapshotMetadata(GameSaveData data, GameSimulation simulation, SaveValidationMode validationMode)
         {
             if (data.VisualCellRemaining == null || data.VisualCellRemaining.Length == 0)
             {
@@ -467,6 +467,16 @@ namespace StealEveryGem.PlayableCore
                 if (visualSum > expectedTotal)
                 {
                     throw new InvalidOperationException("Visual-cell state exceeds the chamber gem population.");
+                }
+            }
+
+            if (validationMode == SaveValidationMode.StrictProduction)
+            {
+                ulong authoritativeRemaining = simulation.Vault.Remaining(currentChamber);
+                if (visualSum != authoritativeRemaining)
+                {
+                    throw new InvalidOperationException(
+                        $"Visual-cell remaining total ({visualSum:N0}) does not match authoritative {currentChamber} ledger remaining ({authoritativeRemaining:N0}).");
                 }
             }
         }

@@ -182,10 +182,12 @@ namespace StealEveryGem.Tests.QA
             Assert.AreEqual(sim.Economy.BagTotal, VerticalSliceHudPresenter.UnfencedGemsInCurrentChamber(sim));
             Assert.IsFalse(VerticalSliceHudPresenter.IsHeistComplete(sim));
 
-            // Save & restore in StrictProduction with carried bag + visual snapshot.
+            // Save & restore in StrictProduction with carried bag + matching visual snapshot.
             GemDensityFieldSettings vaultConfig = GemDensityFieldSettings.CreateVaultSpike();
             vaultConfig.TotalVirtualGems = (long)GemCatalog.GetChamber(ChamberId.Vault).TotalGems;
             var vaultField = new GemDensityField(vaultConfig);
+            ulong vaultExtracted = GemCatalog.GetChamber(ChamberId.Vault).TotalGems - sim.Vault.Remaining(ChamberId.Vault);
+            vaultField.ExcavateExact(UnityEngine.Vector3.zero, 30f, vaultExtracted);
             long[] visualSnapshot = vaultField.CreateRemainingCountSnapshot();
             string midJson = SaveGameSerializer.CaptureJson(sim, new PlayerSaveTransform { X = 1f, Y = 2f, Z = 3f }, visualSnapshot);
             GameSimulation restoredMid = SaveGameSerializer.RestoreJson(midJson, SaveValidationMode.StrictProduction);
