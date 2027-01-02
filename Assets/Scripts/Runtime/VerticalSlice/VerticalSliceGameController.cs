@@ -762,8 +762,7 @@ namespace StealEveryGem.VerticalSlice
             }
 
             float radius = GetDigRadius();
-            long requested = (long)Math.Min(extracted, 10_000UL);
-            _gemRenderer.Excavate(_digTarget, radius, requested);
+            _gemRenderer.ExcavateExact(_digTarget, radius, extracted);
 
             if (_digParticles != null)
             {
@@ -1349,9 +1348,9 @@ namespace StealEveryGem.VerticalSlice
 
             ChamberDefinition chamber = GemCatalog.GetChamber(_simulation.CurrentChamber);
             ulong extracted = chamber.TotalGems - _simulation.Vault.Remaining(_simulation.CurrentChamber);
-            if (extracted > 0)
+            if (extracted > 0UL)
             {
-                _gemRenderer.Excavate(Vector3.zero, 30f, (long)extracted);
+                _gemRenderer.ExcavateExact(Vector3.zero, 30f, extracted);
                 _gemRenderer.MarkAllChunksDirty();
             }
         }

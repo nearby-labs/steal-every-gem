@@ -115,7 +115,17 @@ namespace StealEveryGem.World.SpikeGemRender
         public GemExcavationResult Excavate(Vector3 center, float radius, long requestedCount)
         {
             EnsureInitialized();
-            var result = _densityField.ExcavateCircle(center, radius, requestedCount);
+            return FinalizeExcavation(_densityField.ExcavateCircle(center, radius, requestedCount));
+        }
+
+        public GemExcavationResult ExcavateExact(Vector3 center, float radius, ulong requestedCount)
+        {
+            EnsureInitialized();
+            return FinalizeExcavation(_densityField.ExcavateExact(center, radius, requestedCount));
+        }
+
+        private GemExcavationResult FinalizeExcavation(GemExcavationResult result)
+        {
             for (var i = 0; i < result.Chunks.Length; i++)
             {
                 if (_chunkRenderData.TryGetValue(result.Chunks[i].Coord, out var data))

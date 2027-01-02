@@ -168,7 +168,27 @@ namespace StealEveryGem.World.SpikeGemRender
             return false;
         }
 
+        public static long ClampToSafeLong(ulong count)
+        {
+            return count >= (ulong)long.MaxValue ? long.MaxValue : (long)count;
+        }
+
         public GemExcavationResult ExcavateCircle(Vector3 center, float radius, long requestedCount)
+        {
+            return ExcavateCircleInternal(center, radius, requestedCount, spillAcrossField: false);
+        }
+
+        public GemExcavationResult ExcavateCircleWithSpillover(Vector3 center, float radius, long requestedCount)
+        {
+            return ExcavateCircleInternal(center, radius, requestedCount, spillAcrossField: true);
+        }
+
+        public GemExcavationResult ExcavateExact(Vector3 center, float radius, ulong requestedCount)
+        {
+            return ExcavateCircleInternal(center, radius, ClampToSafeLong(requestedCount), spillAcrossField: true);
+        }
+
+        private GemExcavationResult ExcavateCircleInternal(Vector3 center, float radius, long requestedCount, bool spillAcrossField)
         {
             if (!float.IsFinite(center.x) || !float.IsFinite(center.z))
             {
@@ -235,50 +255,29 @@ namespace StealEveryGem.World.SpikeGemRender
                 }
             }
 
-            if (weights.Count == 0)
-            {
-                return CreateEmptyResult(center, radius, requestedCount);
-            }
-
-            var allocations = GemDensityMath.DistributeProportionalWithCaps(weights.ToArray(), caps.ToArray(), requestedCount);
             var removedByChunk = new Dictionary<GemChunkCoord, long>();
             var removedByLayer = new long[Settings.LayerCount];
             var cellRemovedByLayer = new long[Settings.LayerCount];
             var removedTotal = 0L;
 
-            for (var i = 0; i < allocations.Length; i++)
+            if (weights.Count > 0)
             {
-                if (allocations[i] <= 0)
+                var allocations = GemDensityMath.DistributeProportionalWithCaps(weights.ToArray(), caps.ToArray(), requestedCount);
+                for (var i = 0; i < allocations.Length; i++)
                 {
-                    continue;
-                }
+                    if (allocations[i] <= 0)
+                    {
+                        continue;
+                    }
 
-                var coord = coords[i];
-                var chunk = _chunks[coord];
-                var cellBeforeRemoval = chunk.GetCell(cellIndices[i]);
-                var extractedBefore = cellBeforeRemoval.InitialCount - cellBeforeRemoval.RemainingCount;
-                var removed = chunk.RemoveFromCell(cellIndices[i], allocations[i]);
-                if (removed <= 0)
-                {
-                    continue;
+                    removedTotal += ApplyCellRemoval(coords[i], cellIndices[i], allocations[i], removedByChunk, removedByLayer, cellRemovedByLayer);
                 }
+            }
 
-                GemDensityMath.CountExactLayerOrdinals(
-                    cellBeforeRemoval.InitialCount,
-                    extractedBefore,
-                    extractedBefore + removed,
-                    cellBeforeRemoval.LayerCoordinate,
-                    Settings.LayerCount,
-                    Settings.LayerDepthStride,
-                    cellRemovedByLayer);
-                for (var layerIndex = 0; layerIndex < removedByLayer.Length; layerIndex++)
-                {
-                    removedByLayer[layerIndex] += cellRemovedByLayer[layerIndex];
-                }
-
-                removedTotal += removed;
-                removedByChunk.TryGetValue(coord, out var existing);
-                removedByChunk[coord] = existing + removed;
+            var remainingToSpill = requestedCount - removedTotal;
+            if (spillAcrossField && remainingToSpill > 0 && _remainingCount - removedTotal > 0)
+            {
+                removedTotal += ApplyDeterministicSpillover(center2, remainingToSpill, removedByChunk, removedByLayer, cellRemovedByLayer);
             }
 
             if (removedTotal == 0)
@@ -305,6 +304,122 @@ namespace StealEveryGem.World.SpikeGemRender
             }
 
             return new GemExcavationResult(center, radius, requestedCount, removedTotal, _remainingCount, extractions, removedByLayer);
+        }
+
+        private long ApplyCellRemoval(
+            GemChunkCoord coord,
+            int cellIndex,
+            long amount,
+            Dictionary<GemChunkCoord, long> removedByChunk,
+            long[] removedByLayer,
+            long[] cellRemovedByLayer)
+        {
+            var chunk = _chunks[coord];
+            var cellBeforeRemoval = chunk.GetCell(cellIndex);
+            var extractedBefore = cellBeforeRemoval.InitialCount - cellBeforeRemoval.RemainingCount;
+            var removed = chunk.RemoveFromCell(cellIndex, amount);
+            if (removed <= 0)
+            {
+                return 0L;
+            }
+
+            GemDensityMath.CountExactLayerOrdinals(
+                cellBeforeRemoval.InitialCount,
+                extractedBefore,
+                extractedBefore + removed,
+                cellBeforeRemoval.LayerCoordinate,
+                Settings.LayerCount,
+                Settings.LayerDepthStride,
+                cellRemovedByLayer);
+            for (var layerIndex = 0; layerIndex < removedByLayer.Length; layerIndex++)
+            {
+                removedByLayer[layerIndex] += cellRemovedByLayer[layerIndex];
+            }
+
+            removedByChunk.TryGetValue(coord, out var existing);
+            removedByChunk[coord] = existing + removed;
+            return removed;
+        }
+
+        private long ApplyDeterministicSpillover(
+            Vector2 center2,
+            long remainingToSpill,
+            Dictionary<GemChunkCoord, long> removedByChunk,
+            long[] removedByLayer,
+            long[] cellRemovedByLayer)
+        {
+            var candidates = new List<SpillCandidate>();
+            for (var chunkZ = 0; chunkZ < Settings.ChunksZ; chunkZ++)
+            {
+                for (var chunkX = 0; chunkX < Settings.ChunksX; chunkX++)
+                {
+                    var coord = new GemChunkCoord(chunkX, chunkZ);
+                    if (!_chunks.TryGetValue(coord, out var chunk) || chunk.RemainingCount <= 0)
+                    {
+                        continue;
+                    }
+
+                    for (var cellIndex = 0; cellIndex < chunk.CellCount; cellIndex++)
+                    {
+                        var cell = chunk.GetCell(cellIndex);
+                        if (cell.RemainingCount <= 0)
+                        {
+                            continue;
+                        }
+
+                        var cellCenter = GetCellWorldCenter(coord, cellIndex);
+                        var dx = (double)cellCenter.x - center2.x;
+                        var dz = (double)cellCenter.y - center2.y;
+                        candidates.Add(new SpillCandidate(coord, cellIndex, dx * dx + dz * dz));
+                    }
+                }
+            }
+
+            candidates.Sort(CompareSpillCandidates);
+            var spilledTotal = 0L;
+            for (var i = 0; i < candidates.Count && remainingToSpill > 0; i++)
+            {
+                var candidate = candidates[i];
+                var chunk = _chunks[candidate.Coord];
+                var available = chunk.GetCell(candidate.CellIndex).RemainingCount;
+                if (available <= 0)
+                {
+                    continue;
+                }
+
+                var toTake = Math.Min(available, remainingToSpill);
+                var removed = ApplyCellRemoval(candidate.Coord, candidate.CellIndex, toTake, removedByChunk, removedByLayer, cellRemovedByLayer);
+                spilledTotal += removed;
+                remainingToSpill -= removed;
+            }
+
+            return spilledTotal;
+        }
+
+        private readonly struct SpillCandidate
+        {
+            public readonly GemChunkCoord Coord;
+            public readonly int CellIndex;
+            public readonly double DistanceSquared;
+
+            public SpillCandidate(GemChunkCoord coord, int cellIndex, double distanceSquared)
+            {
+                Coord = coord;
+                CellIndex = cellIndex;
+                DistanceSquared = distanceSquared;
+            }
+        }
+
+        private static int CompareSpillCandidates(SpillCandidate left, SpillCandidate right)
+        {
+            var distanceComparison = left.DistanceSquared.CompareTo(right.DistanceSquared);
+            if (distanceComparison != 0)
+            {
+                return distanceComparison;
+            }
+
+            var chunkComparison = CompareChunkCoords(left.Coord, right.Coord);
+            return chunkComparison != 0 ? chunkComparison : left.CellIndex.CompareTo(right.CellIndex);
         }
 
         public GemDensityFieldSnapshot CreateSnapshot()
