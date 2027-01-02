@@ -29,11 +29,11 @@ for id in "${films[@]}"; do
   fi
   mkdir -p "$(dirname "$dst")"
   echo "webm $id -> $dst"
-  ffmpeg -y -v error -xerror -nostdin \
+  ffmpeg -y -v error -xerror -nostdin -bitexact \
     -i "$src" \
     -map 0:v:0 -c:v libvpx -crf 8 -b:v 0 -pix_fmt yuv420p \
     -map 0:a:0? -c:a libvorbis -q:a 5 -ar 48000 \
-    "$dst"
+    -bitexact "$dst"
   ffprobe -v error -show_entries stream=index,codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels \
     -of json "$dst" >"$dst.ffprobe.json"
   codec="$(jq -r '.streams[] | select(.codec_type == "video") | .codec_name' "$dst.ffprobe.json" | head -1)"

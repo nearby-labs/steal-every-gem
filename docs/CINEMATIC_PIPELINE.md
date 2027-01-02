@@ -132,7 +132,7 @@ BLOODSHOT_DOCKER_GPU=1 ./BloodshotFilms/tools/render_all.sh master all
 ./BloodshotFilms/tools/qa_delivery.sh zero_count_title
 ```
 
-`render_all.sh` intentionally renders only on explicit invocation and writes logs beside the artifacts. Master renders pass Bloodshot `--resume`, staging frames atomically under `<out>.resume/` so interrupted long path-traced renders can continue without changing deterministic output settings. Nothing under `Artifacts/` is committed.
+`render_all.sh` intentionally renders only on explicit invocation and writes logs beside the artifacts. Master renders pass Bloodshot `--resume`, staging frames atomically under `<out>.resume/` so interrupted long path-traced renders can continue without changing deterministic output settings. `transcode_unity.sh` uses FFmpeg `-bitexact` on input and output so a fixed master produces a byte-repeatable WebM in the same toolchain/container environment. Nothing under `Artifacts/` is committed.
 
 ## 7. Deterministic QA gate
 
