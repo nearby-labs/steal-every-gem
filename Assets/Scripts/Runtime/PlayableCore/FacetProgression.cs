@@ -47,11 +47,11 @@ namespace StealEveryGem.PlayableCore
         {
             return effect.Kind switch
             {
-                FacetEffectKind.ToolOutput => toolOutputBasisPoints[effect.Target],
+                FacetEffectKind.ToolOutput => toolOutputBasisPoints[effect.Target] + allToolOutputBasisPoints,
                 FacetEffectKind.AllToolOutput => allToolOutputBasisPoints,
                 FacetEffectKind.ToolRecharge => toolRechargeBasisPoints[effect.Target],
                 FacetEffectKind.BagCapacity => BagCapacityBonusBasisPoints,
-                FacetEffectKind.GemValue => gemValueBasisPoints[effect.Target],
+                FacetEffectKind.GemValue => gemValueBasisPoints[effect.Target] + allGemValueBasisPoints,
                 FacetEffectKind.AllGemValue => allGemValueBasisPoints,
                 FacetEffectKind.CaratCadence => CaratCadenceBonusBasisPoints,
                 _ => 0,

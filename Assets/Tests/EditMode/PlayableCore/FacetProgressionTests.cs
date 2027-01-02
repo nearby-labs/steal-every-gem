@@ -160,6 +160,17 @@ namespace StealEveryGem.Tests.PlayableCore
         }
 
         [Test]
+        public void PreviewTotals_IncludeGlobalToolAndGemBonuses()
+        {
+            GameSimulation simulation = CreateSimulation(2);
+            Assert.IsTrue(simulation.TryCutFacet(Facet("vault.phantoms.first-echo.1")));
+            Assert.IsTrue(simulation.TryCutFacet(Facet("vault.drones.gentle-landing.1")));
+
+            Assert.AreEqual(200, simulation.Facets.CurrentBasisPoints(Facet("vault.hands.firm-grip.1").Effect));
+            Assert.AreEqual(100, simulation.Facets.CurrentBasisPoints(Facet("vault.fence.sapphire-buyer.1").Effect));
+        }
+
+        [Test]
         public void RechargeFacet_ShortensTheClickCooldown()
         {
             GameSimulation simulation = CreateSimulation(1, false);
