@@ -130,6 +130,16 @@ namespace StealEveryGem.PlayableCore
             return true;
         }
 
+        internal long[] SnapshotBurstAccumulatorMicroGems()
+        {
+            return (long[])burstAccumulatorMicroGems.Clone();
+        }
+
+        internal long[] SnapshotNextBurstUseMicroseconds()
+        {
+            return (long[])nextBurstUseMicroseconds.Clone();
+        }
+
         internal void RestoreProgression(
             ChamberId currentChamber,
             long elapsedMicroseconds,
@@ -137,7 +147,9 @@ namespace StealEveryGem.PlayableCore
             ulong caratBalance,
             ulong lifetimeCaratsEarned,
             ulong caratProgressGems,
-            int diggingCaratBonusBasisPoints)
+            int diggingCaratBonusBasisPoints,
+            long[]? burstAccumulatorMicroGemsSnapshot = null,
+            long[]? nextBurstUseMicrosecondsSnapshot = null)
         {
             if (elapsedMicroseconds < 0)
             {
@@ -152,8 +164,22 @@ namespace StealEveryGem.PlayableCore
             CaratProgressGems = caratProgressGems;
             DiggingCaratBonusBasisPoints = Math.Clamp(diggingCaratBonusBasisPoints, 0, 20_000);
             extractionAccumulatorMicroGemTicks = 0;
-            Array.Clear(burstAccumulatorMicroGems, 0, burstAccumulatorMicroGems.Length);
-            Array.Clear(nextBurstUseMicroseconds, 0, nextBurstUseMicroseconds.Length);
+            RestoreBurstArray(burstAccumulatorMicroGems, burstAccumulatorMicroGemsSnapshot);
+            RestoreBurstArray(nextBurstUseMicroseconds, nextBurstUseMicrosecondsSnapshot);
+        }
+
+        private static void RestoreBurstArray(long[] target, long[]? source)
+        {
+            Array.Clear(target, 0, target.Length);
+            if (source == null || source.Length != target.Length)
+            {
+                return;
+            }
+
+            for (int i = 0; i < target.Length; i++)
+            {
+                target[i] = Math.Max(0L, source[i]);
+            }
         }
 
         private void TickOneFixedStep()

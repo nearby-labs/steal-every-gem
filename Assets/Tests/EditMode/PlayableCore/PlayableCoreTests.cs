@@ -243,6 +243,22 @@ namespace StealEveryGem.Tests.PlayableCore
             Assert.AreEqual(simulation.Economy.FencedCounts[GemTypeId.Sapphire], restored.Economy.FencedCounts[GemTypeId.Sapphire]);
         }
 
+        [Test]
+        public void SaveJson_RoundTripsClickCooldownAndFractionalBurstProgress()
+        {
+            var simulation = new GameSimulation();
+            EquipOnly(simulation, ToolId.Bucket, 8);
+            Assert.AreEqual(7UL, simulation.ExtractBurst());
+
+            string json = SaveGameSerializer.CaptureJson(simulation);
+            GameSimulation restored = SaveGameSerializer.RestoreJson(json);
+
+            Assert.AreEqual(0UL, restored.ExtractBurst());
+            restored.Tick(25);
+            Assert.AreEqual(8UL, restored.ExtractBurst());
+            Assert.AreEqual(15UL, restored.Economy.BagTotal);
+        }
+
         private static void UseHandBursts(GameSimulation simulation, int count)
         {
             for (int i = 0; i < count; i++)

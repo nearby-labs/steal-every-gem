@@ -33,6 +33,8 @@ namespace StealEveryGem.PlayableCore
         public ulong[] StrongroomRemaining { get; set; } = Array.Empty<ulong>();
         public ulong[] HoardRemaining { get; set; } = Array.Empty<ulong>();
         public long[] VisualCellRemaining { get; set; } = Array.Empty<long>();
+        public long[] BurstAccumulatorMicroGems { get; set; } = Array.Empty<long>();
+        public long[] NextBurstUseMicroseconds { get; set; } = Array.Empty<long>();
         public PlayerSaveTransform? PlayerTransform { get; set; }
     }
 
@@ -86,6 +88,8 @@ namespace StealEveryGem.PlayableCore
                 StrongroomRemaining = simulation.Vault.Snapshot(ChamberId.Strongroom).ToArray(),
                 HoardRemaining = simulation.Vault.Snapshot(ChamberId.Hoard).ToArray(),
                 VisualCellRemaining = visualCellRemaining != null ? (long[])visualCellRemaining.Clone() : Array.Empty<long>(),
+                BurstAccumulatorMicroGems = simulation.SnapshotBurstAccumulatorMicroGems(),
+                NextBurstUseMicroseconds = simulation.SnapshotNextBurstUseMicroseconds(),
                 PlayerTransform = playerTransform,
             };
 
@@ -129,7 +133,9 @@ namespace StealEveryGem.PlayableCore
                 data.CaratBalance,
                 data.LifetimeCaratsEarned,
                 data.CaratProgressGems,
-                data.DiggingCaratBonusBasisPoints);
+                data.DiggingCaratBonusBasisPoints,
+                data.BurstAccumulatorMicroGems,
+                data.NextBurstUseMicroseconds);
 
             simulation.Economy.RestoreWallet(data.WalletCents, data.LifetimeFencedCents);
             simulation.Economy.RestoreProgress(data.BagIndex, data.OwnedTools, (ToolId)data.EquippedTool);
