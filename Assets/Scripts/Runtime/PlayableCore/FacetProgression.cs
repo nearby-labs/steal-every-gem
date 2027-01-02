@@ -58,14 +58,14 @@ namespace StealEveryGem.PlayableCore
             };
         }
 
-        public FacetStatus GetStatus(FacetDefinition facet, ulong caratBalance, PlayerEconomy economy)
+        public FacetStatus GetStatus(FacetDefinition facet, ulong caratBalance, PlayerEconomy economy, ChamberId reachedChamber)
         {
             if (cut[facet.Index])
             {
                 return FacetStatus.Cut;
             }
 
-            if (!FacetCatalog.GetBoard(facet.Stone.Board).IsPlayable)
+            if (reachedChamber < FacetCatalog.GetBoard(facet.Stone.Board).UnlockChamber)
             {
                 return FacetStatus.BoardLocked;
             }
@@ -137,7 +137,7 @@ namespace StealEveryGem.PlayableCore
         }
 
         /// <summary>Replays saved cuts ring by ring; rejects anything that could not have been purchased.</summary>
-        internal void Restore(string[] cutIds, PlayerEconomy economy)
+        internal void Restore(string[] cutIds, PlayerEconomy economy, ChamberId reachedChamber, ulong lifetimeCaratsEarned)
         {
             var facets = new List<FacetDefinition>(cutIds.Length);
             foreach (string id in cutIds)
@@ -153,13 +153,18 @@ namespace StealEveryGem.PlayableCore
             facets.Sort((left, right) => left.Index.CompareTo(right.Index));
             foreach (FacetDefinition facet in facets)
             {
-                FacetStatus status = GetStatus(facet, ulong.MaxValue, economy);
+                FacetStatus status = GetStatus(facet, ulong.MaxValue, economy, reachedChamber);
                 if (status != FacetStatus.Available)
                 {
                     throw new InvalidOperationException($"Invalid cut facet '{facet.Id}' in save data: {status}.");
                 }
 
                 ApplyCut(facet);
+            }
+
+            if (CaratsSpent > lifetimeCaratsEarned)
+            {
+                throw new InvalidOperationException($"Cut facets cost {CaratsSpent} carats but only {lifetimeCaratsEarned} were ever earned.");
             }
         }
     }

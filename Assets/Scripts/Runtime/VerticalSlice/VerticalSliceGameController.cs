@@ -795,7 +795,7 @@ namespace StealEveryGem.VerticalSlice
                 YawDegrees = 180f,
                 PitchDegrees = -5f
             });
-            ShowStatus($"Descended into {destination.DisplayName.ToUpperInvariant()} — {destination.TotalGems:N0} gems below.", 5.5f);
+            ShowStatus($"Descended into {destination.DisplayName.ToUpperInvariant()} — {destination.TotalGems:N0} gems below. New FACETS board unlocked.", 5.5f);
             _audio.PlayDescend();
             SaveGame(false);
         }

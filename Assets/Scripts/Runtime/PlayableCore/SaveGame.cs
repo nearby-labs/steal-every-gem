@@ -141,7 +141,11 @@ namespace StealEveryGem.PlayableCore
 
             simulation.Economy.RestoreWallet(data.WalletCents, data.LifetimeFencedCents);
             simulation.Economy.RestoreProgress(data.BagIndex, data.OwnedTools, (ToolId)data.EquippedTool);
-            simulation.Facets.Restore(data.CutFacetIds ?? Array.Empty<string>(), simulation.Economy);
+            simulation.Facets.Restore(
+                data.CutFacetIds ?? Array.Empty<string>(),
+                simulation.Economy,
+                simulation.CurrentChamber,
+                simulation.LifetimeCaratsEarned);
             simulation.Economy.BagCounts.LoadArray(data.BagCounts);
             simulation.Economy.FencedCounts.LoadArray(data.FencedCounts);
 

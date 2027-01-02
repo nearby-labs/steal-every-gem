@@ -144,7 +144,12 @@ namespace StealEveryGem.PlayableCore
 
         public FacetStatus GetFacetStatus(FacetDefinition facet)
         {
-            return Facets.GetStatus(facet, CaratBalance, Economy);
+            return Facets.GetStatus(facet, CaratBalance, Economy, CurrentChamber);
+        }
+
+        public bool IsFacetBoardUnlocked(FacetBoardDefinition board)
+        {
+            return CurrentChamber >= board.UnlockChamber;
         }
 
         /// <summary>Atomically spends the exact carat cost and permanently applies the facet.</summary>
