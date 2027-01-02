@@ -41,8 +41,16 @@ namespace StealEveryGem.PlayableCore
         private readonly int[] gemValueBasisPoints = new int[GemCatalog.GemTypeCount];
         private int bagCapacityBasisPoints = 10_000;
 
+        private readonly FacetProgression facets;
+
         public PlayerEconomy()
+            : this(new FacetProgression())
         {
+        }
+
+        internal PlayerEconomy(FacetProgression facets)
+        {
+            this.facets = facets;
             BagCounts = new GemCountSet();
             FencedCounts = new GemCountSet();
             ownedTools[(int)ToolId.BareHands] = true;
@@ -67,7 +75,7 @@ namespace StealEveryGem.PlayableCore
             get
             {
                 ulong baseCapacity = EconomyCatalog.GetBag(BagIndex).Capacity;
-                return (ulong)(((decimal)baseCapacity * bagCapacityBasisPoints) / 10_000m);
+                return (ulong)(((decimal)baseCapacity * GetBagCapacityBasisPoints()) / 10_000m);
             }
         }
 
@@ -193,7 +201,7 @@ namespace StealEveryGem.PlayableCore
         public long GetUnitPriceCents(GemTypeId type)
         {
             long basePrice = GemCatalog.Get(type).BaseValueCents;
-            return (long)(((decimal)basePrice * gemValueBasisPoints[(int)type]) / 10_000m);
+            return (long)(((decimal)basePrice * GetGemValueBasisPoints(type)) / 10_000m);
         }
 
         public void AddGemValueBasisPoints(GemTypeId type, int additiveBasisPoints)
@@ -209,12 +217,12 @@ namespace StealEveryGem.PlayableCore
 
         public int GetGemValueBasisPoints(GemTypeId type)
         {
-            return gemValueBasisPoints[(int)type];
+            return Math.Clamp(gemValueBasisPoints[(int)type] + facets.GemValueBonusBasisPoints(type), 0, 20_000);
         }
 
         public int GetBagCapacityBasisPoints()
         {
-            return bagCapacityBasisPoints;
+            return Math.Clamp(bagCapacityBasisPoints + facets.BagCapacityBonusBasisPoints, 10_000, 20_000);
         }
 
         public ulong FencedTotalForChamber(ChamberId chamber)

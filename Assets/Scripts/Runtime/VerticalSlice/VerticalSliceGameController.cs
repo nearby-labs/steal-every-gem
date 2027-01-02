@@ -47,6 +47,7 @@ namespace StealEveryGem.VerticalSlice
         private Camera _playerCamera = null!;
         private SpikeGemRenderController _gemRenderer = null!;
         private VerticalSliceAudio _audio = null!;
+        private readonly FacetsBoardView _facetsBoard = new FacetsBoardView();
         private ParticleSystem _digParticles = null!;
 
         private Vector3 _digTarget;
@@ -119,11 +120,24 @@ namespace StealEveryGem.VerticalSlice
                 return;
             }
 
-            HandleCursorInput();
+            bool facetsWasOpen = _facetsBoard.IsOpen;
+            if (facetsWasOpen)
+            {
+                UpdateFacetsBoard();
+            }
+            else
+            {
+                HandleCursorInput();
+            }
+
             SyncEconomyToolSelection();
             UpdateDigTarget();
             AdvanceSimulation(Time.deltaTime);
-            HandleContextActions();
+            if (!facetsWasOpen)
+            {
+                HandleContextActions();
+            }
+
             UpdateDigAudio(Time.deltaTime);
             UpdateAdaptiveSoftwareResolution(Time.unscaledDeltaTime);
         }
@@ -668,6 +682,12 @@ namespace StealEveryGem.VerticalSlice
                 return;
             }
 
+            if (IsNearFacets() && interactPressed)
+            {
+                OpenFacetsBoard();
+                return;
+            }
+
             if (!nearMarket)
             {
                 return;
@@ -681,6 +701,51 @@ namespace StealEveryGem.VerticalSlice
             if (bagPurchasePressed)
             {
                 TryPurchaseNextBag();
+            }
+        }
+
+        private bool IsNearFacets()
+        {
+            return IsNear(FacetsPosition + new Vector3(1.1f, 0f, 0f), 3.4f);
+        }
+
+        private void OpenFacetsBoard()
+        {
+            _facetsBoard.Open();
+            _player.InputEnabled = false;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        private void CloseFacetsBoard()
+        {
+            _facetsBoard.Close();
+            _player.InputEnabled = true;
+            _cursorUnlockRequested = false;
+            LockCursor();
+        }
+
+        private void UpdateFacetsBoard()
+        {
+            switch (_facetsBoard.ReadInput())
+            {
+                case FacetsBoardCommand.Close:
+                    CloseFacetsBoard();
+                    break;
+                case FacetsBoardCommand.Cut:
+                    FacetDefinition facet = _facetsBoard.FocusedFacet;
+                    if (_simulation.TryCutFacet(facet))
+                    {
+                        ShowStatus($"{facet.DisplayName} cut.", 2.2f);
+                        _audio.PlayPurchase();
+                        SaveGame(false);
+                    }
+                    else
+                    {
+                        _audio.PlayDenied();
+                    }
+
+                    break;
             }
         }
 
@@ -757,7 +822,7 @@ namespace StealEveryGem.VerticalSlice
                 return;
             }
 
-            ShowStatus($"{next.DisplayName} acquired — capacity {next.Capacity:N0}.", 3f);
+            ShowStatus($"{next.DisplayName} acquired — capacity {_simulation.Economy.BagCapacity:N0}.", 3f);
             _audio.PlayPurchase();
             SaveGame(false);
         }
@@ -1025,6 +1090,16 @@ namespace StealEveryGem.VerticalSlice
                 return;
             }
 
+            if (_facetsBoard.IsOpen)
+            {
+                if (Event.current.type == EventType.Repaint)
+                {
+                    _facetsBoard.Draw(_simulation);
+                }
+
+                return;
+            }
+
             DrawHud();
             DrawCrosshair();
             DrawPrompt();
@@ -1107,16 +1182,17 @@ namespace StealEveryGem.VerticalSlice
             y += lineHeight;
             ToolDefinition tool = EconomyCatalog.GetTool(_simulation.Economy.EquippedTool);
             string toolMode;
+            decimal toolOutput = _simulation.GetToolOutputMicroGems(tool.Id) / (decimal)GameSimulation.MicroGemsPerGem;
             if (tool.UseMode == ToolUseMode.Click)
             {
                 float cooldownSeconds = _simulation.MicrosecondsUntilNextBurstUse / (float)GameSimulation.MicrosecondsPerSecond;
                 toolMode = cooldownSeconds > 0.01f
-                    ? $"CLICK {tool.BurstGemCount:N0}/USE · {cooldownSeconds:0.0}s"
-                    : $"CLICK {tool.BurstGemCount:N0}/USE · READY";
+                    ? $"CLICK {toolOutput:#,0.##}/USE · {cooldownSeconds:0.0}s"
+                    : $"CLICK {toolOutput:#,0.##}/USE · READY";
             }
             else
             {
-                toolMode = $"HOLD {tool.BaseRateMicroGemsPerSecond / GameSimulation.MicroGemsPerGem:N0}/S";
+                toolMode = $"HOLD {toolOutput:#,0.##}/S";
             }
 
             GUI.Label(new Rect(x, y, width, lineHeight), $"TOOL    {tool.DisplayName.ToUpperInvariant()}  ·  {toolMode}", _hudStyle);
@@ -1165,6 +1241,10 @@ namespace StealEveryGem.VerticalSlice
 
                 prompt = toolText + "\n" + bagText;
             }
+            else if (IsNearFacets())
+            {
+                prompt = $"E — OPEN FACETS BOARD ({_simulation.CaratBalance:N0} CARATS)";
+            }
             else if (_simulation.Economy.IsBagFull)
             {
                 prompt = "BAG FULL — GO TO THE GREEN FENCE MACHINE";
@@ -1201,7 +1281,7 @@ namespace StealEveryGem.VerticalSlice
             GUI.Label(rect, _statusMessage, _messageStyle);
         }
 
-        private static void DrawPanel(Rect rect, Color color)
+        internal static void DrawPanel(Rect rect, Color color)
         {
             DrawSolid(rect, color);
             DrawSolid(new Rect(rect.x, rect.y, rect.width, 1f), new Color(1f, 0.72f, 0.18f, 0.32f));
@@ -1213,7 +1293,7 @@ namespace StealEveryGem.VerticalSlice
             DrawSolid(new Rect(rect.x + 1f, rect.y + 1f, Mathf.Max(0f, rect.width - 2f) * Mathf.Clamp01(fill), rect.height - 2f), color);
         }
 
-        private static void DrawSolid(Rect rect, Color color)
+        internal static void DrawSolid(Rect rect, Color color)
         {
             Color previous = GUI.color;
             GUI.color = color;
@@ -1221,7 +1301,7 @@ namespace StealEveryGem.VerticalSlice
             GUI.color = previous;
         }
 
-        private static bool WasKeyPressed(Key key)
+        internal static bool WasKeyPressed(Key key)
         {
             return Keyboard.current != null && Keyboard.current[key].wasPressedThisFrame;
         }

@@ -24,6 +24,7 @@ namespace StealEveryGem.PlayableCore
         public ulong LifetimeCaratsEarned { get; set; }
         public ulong CaratProgressGems { get; set; }
         public int DiggingCaratBonusBasisPoints { get; set; }
+        public string[] CutFacetIds { get; set; } = Array.Empty<string>();
         public int BagIndex { get; set; }
         public int EquippedTool { get; set; }
         public bool[] OwnedTools { get; set; } = Array.Empty<bool>();
@@ -77,6 +78,7 @@ namespace StealEveryGem.PlayableCore
                 LifetimeCaratsEarned = simulation.LifetimeCaratsEarned,
                 CaratProgressGems = simulation.CaratProgressGems,
                 DiggingCaratBonusBasisPoints = simulation.DiggingCaratBonusBasisPoints,
+                CutFacetIds = simulation.Facets.CaptureCutIds(),
                 BagIndex = simulation.Economy.BagIndex,
                 EquippedTool = (int)simulation.Economy.EquippedTool,
                 OwnedTools = ownedTools,
@@ -133,6 +135,7 @@ namespace StealEveryGem.PlayableCore
 
             simulation.Economy.RestoreWallet(data.WalletCents, data.LifetimeFencedCents);
             simulation.Economy.RestoreProgress(data.BagIndex, data.OwnedTools, (ToolId)data.EquippedTool);
+            simulation.Facets.Restore(data.CutFacetIds ?? Array.Empty<string>(), simulation.Economy);
             simulation.Economy.BagCounts.LoadArray(data.BagCounts);
             simulation.Economy.FencedCounts.LoadArray(data.FencedCounts);
 
