@@ -96,6 +96,25 @@ namespace StealEveryGem.Tests.PlayableCore
         }
 
         [Test]
+        public void Simulation_FractionalClickBurstsStillConsumeCooldown()
+        {
+            var simulation = new GameSimulation();
+            var exposedDiamondOnly = new GemCountSet();
+            exposedDiamondOnly[GemTypeId.Diamond] = 100UL;
+            simulation.Vault.Restore(ChamberId.Vault, exposedDiamondOnly);
+
+            Assert.AreEqual(0UL, simulation.ExtractBurst());
+            Assert.AreEqual(0UL, simulation.ExtractBurst());
+            Assert.AreEqual(0UL, simulation.ExtractBurst());
+
+            simulation.Tick(26);
+            Assert.AreEqual(0UL, simulation.ExtractBurst());
+            simulation.Tick(26);
+            Assert.AreEqual(1UL, simulation.ExtractBurst());
+            Assert.AreEqual(1UL, simulation.Economy.BagTotal);
+        }
+
+        [Test]
         public void Simulation_HoldToolsExtractContinuously()
         {
             var simulation = new GameSimulation();

@@ -188,6 +188,7 @@ namespace StealEveryGem.PlayableCore
                 return 0;
             }
 
+            nextBurstUseMicroseconds[toolIndex] = ElapsedMicroseconds + (long)(tool.InteractionSeconds * MicrosecondsPerSecond);
             int hardnessBasisPoints = GetHardnessBasisPoints(tool, GemCatalog.Get(exposedType.Value));
             long scaledBurstMicroGems = tool.BurstGemCount * MicroGemsPerGem * hardnessBasisPoints / 10_000L;
             burstAccumulatorMicroGems[toolIndex] += scaledBurstMicroGems;
@@ -200,7 +201,6 @@ namespace StealEveryGem.PlayableCore
             ulong extracted = ExtractMaximum(wholeGems);
             if (extracted > 0UL)
             {
-                nextBurstUseMicroseconds[toolIndex] = ElapsedMicroseconds + (long)(tool.InteractionSeconds * MicrosecondsPerSecond);
                 burstAccumulatorMicroGems[toolIndex] = extracted == wholeGems && !Economy.IsBagFull
                     ? burstAccumulatorMicroGems[toolIndex] - (long)extracted * MicroGemsPerGem
                     : 0L;
