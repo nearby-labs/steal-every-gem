@@ -1028,7 +1028,7 @@ namespace StealEveryGem.VerticalSlice
                 string json = File.ReadAllText(SaveFilePath);
                 GameSaveData saveData = JsonSerializer.Deserialize<GameSaveData>(json)
                     ?? throw new InvalidOperationException("Save data is empty.");
-                _simulation = SaveGameSerializer.Restore(saveData);
+                _simulation = SaveGameSerializer.Restore(saveData, SaveValidationMode.StrictProduction);
                 _composition.AttachSimulation(_simulation);
                 _toolUseBridge?.ResetUseState();
                 ConfigureGemFieldForChamber(_simulation.CurrentChamber);
