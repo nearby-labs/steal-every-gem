@@ -44,7 +44,7 @@ namespace StealEveryGem.PlayableCore
         {
             get
             {
-                ulong baseThreshold = 100UL + 35UL * LifetimeCaratsEarned;
+                ulong baseThreshold = 100UL + CaratIntervalGrowth(CurrentChamber) * LifetimeCaratsEarned;
                 long denominator = 10_000L + DiggingCaratBonusBasisPoints + Facets.CaratCadenceBonusBasisPoints;
                 return Math.Max(1UL, (ulong)(((decimal)baseThreshold * 10_000m) / denominator));
             }
@@ -350,7 +350,21 @@ namespace StealEveryGem.PlayableCore
             }
         }
 
-        private static int GetHardnessBasisPoints(ToolDefinition tool, GemDefinition gem)
+        /// <summary>
+        /// Gems added to the carat interval per carat already earned. Each chamber holds ten times more gems
+        /// than the last, so a single rate would pay out almost four times the 800 ct that all boards cost.
+        /// </summary>
+        private static ulong CaratIntervalGrowth(ChamberId chamber)
+        {
+            return chamber switch
+            {
+                ChamberId.Vault => 35UL,
+                ChamberId.Strongroom => 120UL,
+                _ => 650UL,
+            };
+        }
+
+        internal static int GetHardnessBasisPoints(ToolDefinition tool, GemDefinition gem)
         {
             int difference = tool.Power - gem.Hardness;
             if (difference >= 0)
