@@ -39,6 +39,7 @@ namespace StealEveryGem.VerticalSlice
         };
 
         private GameSimulation _simulation = null!;
+        private SaveFileStore _saveStore = null!;
         private VerticalSliceRuntimeComposition _composition = null!;
         private VerticalSliceToolUseBridge _toolUseBridge = null!;
         private VaultArchitectureGenerator _vaultGenerator = null!;
@@ -94,6 +95,7 @@ namespace StealEveryGem.VerticalSlice
             {
                 ApplySoftwareResolution();
             }
+            _saveStore = new SaveFileStore(SaveFilePath);
             _simulation = new GameSimulation();
             _composition = new VerticalSliceRuntimeComposition(_simulation);
             _audio = gameObject.AddComponent<VerticalSliceAudio>();
@@ -103,7 +105,7 @@ namespace StealEveryGem.VerticalSlice
             CreateInteractionStations();
             CreatePlayer();
             CreateDigParticles();
-            if (!TryLoadGame(false))
+            if (LoadGame() == SaveLoadStatus.Missing)
             {
                 ShowStatus("The vault is open. Fill your pockets.", 4f);
             }
@@ -750,7 +752,10 @@ namespace StealEveryGem.VerticalSlice
 
             if (WasKeyPressed(Key.F9))
             {
-                TryLoadGame(true);
+                if (LoadGame() == SaveLoadStatus.Missing)
+                {
+                    ShowStatus("No saved heist exists.", 2.2f);
+                }
             }
 
             if (WasKeyPressed(Key.F10))
@@ -1006,22 +1011,24 @@ namespace StealEveryGem.VerticalSlice
             SaveGame(false);
         }
 
-        private string SaveFilePath => Path.Combine(Application.persistentDataPath, "vertical_slice_save.json");
+        private static string SaveFilePath => Path.Combine(Application.persistentDataPath, "vertical_slice_save.json");
 
         private void SaveGame(bool announce)
         {
             try
             {
-                string temporaryPath = SaveFilePath + ".tmp";
                 long[] visualCellRemaining = _gemRenderer != null && _gemRenderer.DensityField != null
                     ? _gemRenderer.DensityField.CreateRemainingCountSnapshot()
                     : Array.Empty<long>();
-                File.WriteAllText(temporaryPath, SaveGameSerializer.CaptureJson(_simulation, CapturePlayerTransform(), visualCellRemaining));
-                File.Move(temporaryPath, SaveFilePath, true);
+                _saveStore.Write(SaveGameSerializer.CaptureJson(_simulation, CapturePlayerTransform(), visualCellRemaining));
                 if (announce)
                 {
                     ShowStatus("Heist progress saved.", 2.2f);
                 }
+            }
+            catch (RejectedSaveBackupException ex)
+            {
+                ReportBlockedSave(ex);
             }
             catch (Exception ex)
             {
@@ -1033,51 +1040,59 @@ namespace StealEveryGem.VerticalSlice
             }
         }
 
-        private bool TryLoadGame(bool announce)
+        private SaveLoadStatus LoadGame()
         {
-            if (!File.Exists(SaveFilePath))
+            SaveLoadResult result = _saveStore.Load(ApplySave);
+            if (result.Status == SaveLoadStatus.Loaded)
             {
-                if (announce)
-                {
-                    ShowStatus("No saved heist exists.", 2.2f);
-                }
-
-                return false;
-            }
-
-            try
-            {
-                string json = File.ReadAllText(SaveFilePath);
-                GameSaveData saveData = JsonSerializer.Deserialize<GameSaveData>(json)
-                    ?? throw new InvalidOperationException("Save data is empty.");
-                GameSimulation restored = SaveGameSerializer.Restore(saveData, SaveValidationMode.StrictProduction);
-                ValidateVisualCells(restored.CurrentChamber, saveData.VisualCellRemaining);
-                _simulation = restored;
-                _composition.AttachSimulation(_simulation);
-                _toolUseBridge?.ResetUseState();
-                ConfigureGemFieldForChamber(_simulation.CurrentChamber);
-                if (saveData.PlayerTransform != null)
-                {
-                    ApplyPlayerTransform(saveData.PlayerTransform);
-                }
-
-                SyncHotbarToEconomy();
-                RebuildVisualFieldForLoadedProgress(saveData.VisualCellRemaining);
-                _simulationAccumulatorSeconds = 0d;
-                _wasBagFull = _simulation.Economy.IsBagFull;
                 ShowStatus("Saved heist loaded.", 2.8f);
-                return true;
             }
-            catch (Exception ex)
+            else if (result.Status == SaveLoadStatus.RejectedAndBackedUp)
             {
-                Debug.LogWarning($"Vertical-slice load failed: {ex.Message}");
-                if (announce)
-                {
-                    ShowStatus("Save could not be loaded — current heist preserved.", 3f);
-                }
-
-                return false;
+                Debug.LogWarning($"Vertical-slice load failed: {result.Rejection!.Message} The save was backed up to '{result.BackupPath}'.");
+                ShowStatus($"Save could not be loaded — kept as {Path.GetFileName(result.BackupPath)}.", 8f);
             }
+            else if (result.Status == SaveLoadStatus.RejectedBackupFailed)
+            {
+                Debug.LogWarning($"Vertical-slice load failed: {result.Rejection!.Message}");
+                ReportBlockedSave(result.BackupFailure!);
+            }
+
+            return result.Status;
+        }
+
+        private void ReportBlockedSave(Exception failure)
+        {
+            Debug.LogError($"Vertical-slice saving is blocked. {failure.Message}");
+            ShowStatus("SAVING BLOCKED — the old save could not be backed up. See log.", 10f);
+        }
+
+        private void ApplySave(string json)
+        {
+            GameSimulation restored = ParseSave(json, out GameSaveData saveData);
+            _simulation = restored;
+            _composition.AttachSimulation(_simulation);
+            _toolUseBridge?.ResetUseState();
+            ConfigureGemFieldForChamber(_simulation.CurrentChamber);
+            if (saveData.PlayerTransform != null)
+            {
+                ApplyPlayerTransform(saveData.PlayerTransform);
+            }
+
+            SyncHotbarToEconomy();
+            RebuildVisualFieldForLoadedProgress(saveData.VisualCellRemaining);
+            _simulationAccumulatorSeconds = 0d;
+            _wasBagFull = _simulation.Economy.IsBagFull;
+        }
+
+        /// <summary>Applies every production check without touching the running heist.</summary>
+        internal static GameSimulation ParseSave(string json, out GameSaveData saveData)
+        {
+            saveData = JsonSerializer.Deserialize<GameSaveData>(json)
+                ?? throw new InvalidOperationException("Save data is empty.");
+            GameSimulation restored = SaveGameSerializer.Restore(saveData, SaveValidationMode.StrictProduction);
+            ValidateVisualCells(restored.CurrentChamber, saveData.VisualCellRemaining);
+            return restored;
         }
 
         private void StartNewGame()
@@ -1098,19 +1113,19 @@ namespace StealEveryGem.VerticalSlice
                 YawDegrees = 180f,
                 PitchDegrees = -5f
             });
+            ShowStatus("New heist started.", 2.8f);
             try
             {
-                if (File.Exists(SaveFilePath))
-                {
-                    File.Delete(SaveFilePath);
-                }
+                _saveStore.Delete();
+            }
+            catch (RejectedSaveBackupException ex)
+            {
+                ReportBlockedSave(ex);
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"Vertical-slice save deletion failed: {ex.Message}");
             }
-
-            ShowStatus("New heist started.", 2.8f);
         }
 
         private PlayerSaveTransform CapturePlayerTransform()
