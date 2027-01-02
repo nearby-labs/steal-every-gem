@@ -3,6 +3,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using StealEveryGem.Machines;
 using StealEveryGem.PlayableCore;
 using StealEveryGem.Player.Spike;
 using StealEveryGem.World.SpikeGemRender;
@@ -10,6 +11,7 @@ using StealEveryGem.World.SpikeVault;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using PlayableToolId = StealEveryGem.PlayableCore.ToolId;
+using GameCatalogSet = StealEveryGem.Data.GameCatalogSet;
 
 namespace StealEveryGem.VerticalSlice
 {
@@ -45,6 +47,8 @@ namespace StealEveryGem.VerticalSlice
         };
 
         private GameSimulation _simulation = null!;
+        private GameCatalogSet? _machineCatalogs;
+        private PlayableMachineAutomationBridge? _machineBridge;
         private SpikePlayerController _player = null!;
         private Camera _playerCamera = null!;
         private SpikeGemRenderController _gemRenderer = null!;
@@ -99,6 +103,8 @@ namespace StealEveryGem.VerticalSlice
                 ApplySoftwareResolution();
             }
             _simulation = new GameSimulation();
+            _machineCatalogs = GameCatalogSet.CreateDefault();
+            _machineBridge = CreateMachineBridge(_simulation);
             _audio = gameObject.AddComponent<VerticalSliceAudio>();
             CreateVault();
             CreateGemField();
@@ -114,6 +120,39 @@ namespace StealEveryGem.VerticalSlice
         private void Start()
         {
             LockCursor();
+        }
+
+        private PlayableMachineAutomationBridge CreateMachineBridge(GameSimulation simulation)
+        {
+            var bridge = new PlayableMachineAutomationBridge(simulation, null, _machineCatalogs);
+            bridge.MachineExtractionOccurred += HandleMachineExtraction;
+            return bridge;
+        }
+
+        private void HandleMachineExtraction(MachineExtractionVisual extraction)
+        {
+            if (extraction.Chamber != _simulation.CurrentChamber)
+            {
+                return;
+            }
+
+            ApplyVisualExcavationAt(extraction.WorldPosition, extraction.Radius, extraction.Count);
+        }
+
+        private void OnDestroy()
+        {
+            if (_machineBridge != null)
+            {
+                _machineBridge.MachineExtractionOccurred -= HandleMachineExtraction;
+                _machineBridge.Dispose();
+            }
+
+            if (_machineCatalogs != null)
+            {
+                Destroy(_machineCatalogs.Gems);
+                Destroy(_machineCatalogs.Tools);
+                Destroy(_machineCatalogs.VaultComplex);
+            }
         }
 
         private void Update()
@@ -321,6 +360,24 @@ namespace StealEveryGem.VerticalSlice
             CreateLabelBacking("FenceLabelBacking", fenceLabelPosition, fenceLabelRotation, new Vector2(3.55f, 0.72f), signBacking);
             CreateWorldLabel("FenceLabel", "FENCE GEMS", fenceLabelPosition, 0.22f, new Color(0.25f, 1f, 0.48f), fenceLabelRotation);
             CreateStationLight("FenceStationLight", FencePosition + new Vector3(0f, 2.05f, 0.25f), new Color(0.18f, 1f, 0.42f), 2.4f, 5.2f);
+
+            Vector3 tubePortPosition = VerticalSliceMachineLayout.GetTubePortPosition(0);
+            CreatePrimitive(PrimitiveType.Cube, "TubePortZeroHousing", tubePortPosition + new Vector3(0f, 0.62f, 0f), new Vector3(0.9f, 1.24f, 0.9f), blackMetal, true);
+            GameObject tubePortPipe = CreatePrimitive(PrimitiveType.Cylinder, "TubePortZeroIntake", tubePortPosition + new Vector3(0f, 1.48f, 0f), new Vector3(0.48f, 0.72f, 0.48f), brass, true);
+            tubePortPipe.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
+            CreatePrimitive(PrimitiveType.Cylinder, "TubePortZeroGlow", tubePortPosition + new Vector3(0.04f, 1.49f, 0f), new Vector3(0.34f, 0.76f, 0.34f), glassGreen, false).transform.rotation = Quaternion.Euler(0f, 0f, 90f);
+            Vector3 tubeLabelPosition = tubePortPosition + new Vector3(0f, 2.05f, 0f);
+            CreateLabelBacking("TubePortLabelBacking", tubeLabelPosition, Quaternion.Euler(0f, 90f, 0f), new Vector2(2.35f, 0.55f), signBacking);
+            CreateWorldLabel("TubePortLabel", "TUBE PORT 0", tubeLabelPosition, 0.15f, new Color(0.25f, 0.92f, 1f), Quaternion.Euler(0f, 90f, 0f));
+            CreateStationLight("TubePortStationLight", tubePortPosition + new Vector3(0.3f, 1.8f, 0f), new Color(0.14f, 0.72f, 1f), 1.8f, 4.2f);
+
+            Vector3 droneDockPosition = VerticalSliceMachineLayout.TransportDroneDockPosition;
+            CreatePrimitive(PrimitiveType.Cylinder, "TransportDroneDockPad", droneDockPosition + new Vector3(0f, 0.06f, 0f), new Vector3(1.35f, 0.055f, 1.35f), blackMetal, true);
+            CreatePrimitive(PrimitiveType.Cylinder, "TransportDroneDockBeacon", droneDockPosition + new Vector3(0f, 0.55f, 0f), new Vector3(0.18f, 0.52f, 0.18f), glassGreen, false);
+            Vector3 droneLabelPosition = droneDockPosition + new Vector3(0f, 1.7f, 0f);
+            CreateLabelBacking("TransportDroneLabelBacking", droneLabelPosition, Quaternion.Euler(10f, 0f, 0f), new Vector2(2.8f, 0.55f), signBacking);
+            CreateWorldLabel("TransportDroneLabel", "DRONE DOCK", droneLabelPosition, 0.16f, new Color(0.35f, 1f, 0.58f), Quaternion.Euler(10f, 0f, 0f));
+            CreateStationLight("TransportDroneDockLight", droneDockPosition + new Vector3(0f, 1.55f, 0.15f), new Color(0.2f, 1f, 0.5f), 1.8f, 4.5f);
 
             CreatePrimitive(PrimitiveType.Cube, "BlackMarketCounter", MarketPosition + new Vector3(-0.7f, 0.55f, 0f), new Vector3(1.1f, 1.1f, 4.8f), blackMetal, true);
             for (int row = 0; row < 2; row++)
@@ -612,8 +669,19 @@ namespace StealEveryGem.VerticalSlice
 
         private void AdvanceSimulation(float deltaTime)
         {
+            if (_machineBridge != null)
+            {
+                _machineBridge.SyncActiveTool(_simulation.Economy.EquippedTool);
+            }
+
             ToolDefinition equippedTool = EconomyCatalog.GetTool(_simulation.Economy.EquippedTool);
-            bool hasDigTarget = HasGemsAtDigTarget() && !_simulation.Economy.IsBagFull && !_simulation.Vault.IsExcavated(_simulation.CurrentChamber);
+            bool tubeLanceAutomationActive = equippedTool.Id == PlayableToolId.TubeLance &&
+                _machineBridge != null &&
+                _machineBridge.IsTubeLanceConnected;
+            bool targetHasGems = tubeLanceAutomationActive ? _digTargetValid : HasGemsAtDigTarget();
+            bool hasDigTarget = targetHasGems &&
+                (tubeLanceAutomationActive || !_simulation.Economy.IsBagFull) &&
+                !_simulation.Vault.IsExcavated(_simulation.CurrentChamber);
             ulong extractedTotal = 0UL;
             if (equippedTool.UseMode == ToolUseMode.Click)
             {
@@ -635,7 +703,12 @@ namespace StealEveryGem.VerticalSlice
                 bool wantsDig = Mouse.current != null && Mouse.current.leftButton.isPressed && Cursor.lockState == CursorLockMode.Locked;
                 bool canDig = wantsDig && hasDigTarget;
                 _digging = canDig;
-                _simulation.SetToolActive(canDig);
+                _simulation.SetToolActive(tubeLanceAutomationActive ? false : canDig);
+                _machineBridge?.UpdateTubeLanceExtraction(
+                    equippedTool.Id == PlayableToolId.TubeLance,
+                    tubeLanceAutomationActive && canDig,
+                    _digTargetValid,
+                    _digTarget);
             }
 
             const int maxCatchUpSteps = GameSimulation.FixedTicksPerSecond * 3;
@@ -647,6 +720,7 @@ namespace StealEveryGem.VerticalSlice
                 ulong extractedBefore = _simulation.LifetimeExtractedGems;
                 _simulation.Tick();
                 extractedTotal += _simulation.LifetimeExtractedGems - extractedBefore;
+                _machineBridge?.FixedTickOnce();
                 steps++;
             }
 
@@ -672,18 +746,27 @@ namespace StealEveryGem.VerticalSlice
 
         private void ApplyVisualExcavation(ulong extracted)
         {
-            if (!_digTargetValid || _gemRenderer == null)
+            if (!_digTargetValid)
             {
                 return;
             }
 
-            float radius = GetDigRadius();
+            ApplyVisualExcavationAt(_digTarget, GetDigRadius(), extracted);
+        }
+
+        private void ApplyVisualExcavationAt(Vector3 target, float radius, ulong extracted)
+        {
+            if (_gemRenderer == null)
+            {
+                return;
+            }
+
             long requested = (long)Math.Min(extracted, 10_000UL);
-            _gemRenderer.Excavate(_digTarget, radius, requested);
+            _gemRenderer.Excavate(target, radius, requested);
 
             if (_digParticles != null)
             {
-                _digParticles.transform.position = _digTarget + Vector3.up * 0.14f;
+                _digParticles.transform.position = target + Vector3.up * 0.14f;
                 _digParticles.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
                 int count = (int)Mathf.Clamp(5f + extracted * 0.8f, 8f, 34f);
                 _digParticles.Emit(count);
@@ -716,11 +799,31 @@ namespace StealEveryGem.VerticalSlice
                 }
             }
 
+            if (WasKeyPressed(Key.T) && _simulation.Economy.EquippedTool == PlayableToolId.TubeLance)
+            {
+                ToggleTubeLanceConnection();
+                return;
+            }
+
             bool interactPressed = WasKeyPressed(Key.E);
             bool bagPurchasePressed = WasKeyPressed(Key.R);
+            bool nearTubePort = IsNear(VerticalSliceMachineLayout.GetTubePortPosition(0), VerticalSliceMachineLayout.TubePortInteractionRadius);
+            bool nearDroneDock = IsNear(VerticalSliceMachineLayout.TransportDroneDockPosition, VerticalSliceMachineLayout.DroneDockInteractionRadius);
             bool nearFence = IsNear(FencePosition, 2.35f);
             bool nearMarket = IsNear(MarketPosition + new Vector3(-1.1f, 0f, 0f), 3.4f);
             bool nearHatch = IsNear(DescentRopePosition, DescentInteractionRadius);
+
+            if (nearTubePort && interactPressed)
+            {
+                TryDepositBagAtTubePort();
+                return;
+            }
+
+            if (nearDroneDock && interactPressed)
+            {
+                UseTransportDroneDock();
+                return;
+            }
 
             if (nearHatch && interactPressed)
             {
@@ -753,6 +856,111 @@ namespace StealEveryGem.VerticalSlice
             if (bagPurchasePressed)
             {
                 TryPurchaseNextBag();
+            }
+        }
+
+        private void ToggleTubeLanceConnection()
+        {
+            if (_machineBridge == null)
+            {
+                return;
+            }
+
+            if (_machineBridge.IsTubeLanceConnected)
+            {
+                var disconnect = _machineBridge.DisconnectTubeLance();
+                if (disconnect.Completed)
+                {
+                    ShowStatus("Tube lance disconnected — extraction returns to the bag.", 2.8f);
+                }
+                else
+                {
+                    ShowStatus(disconnect.FailureReason, 2.5f);
+                    _audio.PlayDenied();
+                }
+
+                return;
+            }
+
+            Vector3 target = _digTargetValid ? _digTarget : _player.transform.position;
+            var connect = _machineBridge.TryConnectTubeLance(_player.transform.position, target);
+            if (connect.Completed)
+            {
+                ShowStatus("Tube lance connected — held extraction routes through tube port 0 and bypasses the bag.", 4f);
+                _audio.PlayPurchase();
+            }
+            else
+            {
+                ShowStatus(connect.FailureReason, 2.8f);
+                _audio.PlayDenied();
+            }
+        }
+
+        private void TryDepositBagAtTubePort()
+        {
+            if (_machineBridge == null)
+            {
+                return;
+            }
+
+            ulong bagCount = _simulation.Economy.BagTotal;
+            if (bagCount == 0UL)
+            {
+                ShowStatus("Tube port is idle — bring a loaded bag.", 2.5f);
+                _audio.PlayDenied();
+                return;
+            }
+
+            var result = _machineBridge.TryDepositBagAtTubePort(VerticalSliceMachineLayout.LocalPlayerIndex, 0);
+            if (!result.Completed)
+            {
+                ShowStatus(result.FailureReason, 2.8f);
+                _audio.PlayDenied();
+                return;
+            }
+
+            ShowStatus($"Tube port accepted {bagCount:N0} gems — routed sale in transit.", 3.4f);
+            _audio.PlayFence(bagCount);
+            SaveGame(false);
+        }
+
+        private void UseTransportDroneDock()
+        {
+            if (_machineBridge == null)
+            {
+                return;
+            }
+
+            int assigned = _machineBridge.GetAssignedTransportDroneCount(VerticalSliceMachineLayout.LocalPlayerIndex);
+            if (assigned == 0)
+            {
+                var purchase = _machineBridge.TryPurchaseNextTransportDrone(VerticalSliceMachineLayout.LocalPlayerIndex);
+                if (purchase.Completed)
+                {
+                    ShowStatus("Transport drone unlocked and assigned to your bag.", 3.2f);
+                    _audio.PlayPurchase();
+                    SaveGame(false);
+                }
+                else
+                {
+                    ShowStatus(purchase.FailureReason, 2.8f);
+                    _audio.PlayDenied();
+                }
+
+                return;
+            }
+
+            ulong bagCount = _simulation.Economy.BagTotal;
+            var dispatch = _machineBridge.TryDispatchTransportDrone(VerticalSliceMachineLayout.LocalPlayerIndex);
+            if (dispatch.Completed)
+            {
+                ShowStatus($"Transport drone dispatch requested — ferrying from a bag holding {bagCount:N0} gems.", 3.2f);
+                _audio.PlayPurchase();
+            }
+            else
+            {
+                ShowStatus(dispatch.FailureReason, 2.8f);
+                _audio.PlayDenied();
             }
         }
 
@@ -999,7 +1207,15 @@ namespace StealEveryGem.VerticalSlice
                 long[] visualCellRemaining = _gemRenderer != null && _gemRenderer.DensityField != null
                     ? _gemRenderer.DensityField.CreateRemainingCountSnapshot()
                     : Array.Empty<long>();
-                File.WriteAllText(temporaryPath, SaveGameSerializer.CaptureJson(_simulation, CapturePlayerTransform(), visualCellRemaining));
+                string machineAutomationJson = string.Empty;
+                string machineToolAutomationJson = string.Empty;
+                _machineBridge?.CaptureSaveJson(out machineAutomationJson, out machineToolAutomationJson);
+                File.WriteAllText(temporaryPath, SaveGameSerializer.CaptureJson(
+                    _simulation,
+                    CapturePlayerTransform(),
+                    visualCellRemaining,
+                    machineAutomationJson,
+                    machineToolAutomationJson));
                 File.Move(temporaryPath, SaveFilePath, true);
                 if (announce)
                 {
@@ -1033,7 +1249,26 @@ namespace StealEveryGem.VerticalSlice
                 string json = File.ReadAllText(SaveFilePath);
                 GameSaveData saveData = JsonSerializer.Deserialize<GameSaveData>(json)
                     ?? throw new InvalidOperationException("Save data is empty.");
-                _simulation = SaveGameSerializer.Restore(saveData);
+                GameSimulation restoredSimulation = SaveGameSerializer.Restore(saveData);
+                PlayableMachineAutomationBridge restoredBridge = CreateMachineBridge(restoredSimulation);
+                try
+                {
+                    restoredBridge.RestoreFromSave(saveData.MachineAutomationJson, saveData.MachineToolAutomationJson);
+                }
+                catch
+                {
+                    restoredBridge.Dispose();
+                    throw;
+                }
+
+                if (_machineBridge != null)
+                {
+                    _machineBridge.MachineExtractionOccurred -= HandleMachineExtraction;
+                    _machineBridge.Dispose();
+                }
+
+                _simulation = restoredSimulation;
+                _machineBridge = restoredBridge;
                 ConfigureGemFieldForChamber(_simulation.CurrentChamber);
                 if (saveData.PlayerTransform != null)
                 {
@@ -1061,7 +1296,14 @@ namespace StealEveryGem.VerticalSlice
 
         private void StartNewGame()
         {
+            if (_machineBridge != null)
+            {
+                _machineBridge.MachineExtractionOccurred -= HandleMachineExtraction;
+                _machineBridge.Dispose();
+            }
+
             _simulation = new GameSimulation();
+            _machineBridge = CreateMachineBridge(_simulation);
             _simulationAccumulatorSeconds = 0d;
             _wasBagFull = false;
             SyncHotbarToEconomy();
@@ -1299,7 +1541,7 @@ namespace StealEveryGem.VerticalSlice
             float y = 16f * scale;
             float width = 500f * scale;
             float lineHeight = 23f * scale;
-            DrawPanel(new Rect(x - 8f * scale, y - 8f * scale, width, 154f * scale), new Color(0.005f, 0.008f, 0.012f, 0.72f));
+            DrawPanel(new Rect(x - 8f * scale, y - 8f * scale, width, 177f * scale), new Color(0.005f, 0.008f, 0.012f, 0.72f));
             GUI.Label(new Rect(x, y, width, 18f * scale), "STEAL EVERY GEM  //  FIRST PLAYABLE", _titleStyle);
             y += 22f * scale;
             GUI.Label(new Rect(x, y, width, lineHeight), $"MONEY   {FormatMoney(_simulation.Economy.WalletCents)}", _hudStyle);
@@ -1331,10 +1573,15 @@ namespace StealEveryGem.VerticalSlice
             }
 
             GUI.Label(new Rect(x, y, width, lineHeight), $"TOOL    {tool.DisplayName.ToUpperInvariant()}  ·  {toolMode}", _hudStyle);
+            y += lineHeight;
+            ulong machinePayload = _machineBridge != null ? _machineBridge.GetMachinePayloadGemCount() : 0UL;
+            int droneCount = _machineBridge != null ? _machineBridge.GetAssignedTransportDroneCount(VerticalSliceMachineLayout.LocalPlayerIndex) : 0;
+            string machineMode = _machineBridge != null && _machineBridge.IsTubeLanceConnected ? "LANCE LINKED" : $"{droneCount} DRONE" + (droneCount == 1 ? string.Empty : "S");
+            GUI.Label(new Rect(x, y, width, lineHeight), $"MACHINES  {machinePayload:N0} IN TRANSIT · {machineMode}", _hudStyle);
 
             GUI.Label(
                 new Rect(Screen.width - 610f * scale, Screen.height - 88f * scale, 592f * scale, 42f * scale),
-                "WASD move · mouse look · LMB use tool\nE interact · R buy bag · Q/] cycle tools · F5/F9 save/load",
+                "WASD move · mouse look · LMB use tool\nE interact · T tube link · R bag · Q/] tools · F5/F9 save/load",
                 _smallStyle);
         }
 
@@ -1350,7 +1597,41 @@ namespace StealEveryGem.VerticalSlice
         private void DrawPrompt()
         {
             string prompt;
-            if (IsNear(FencePosition, 2.35f))
+            if (IsNear(VerticalSliceMachineLayout.GetTubePortPosition(0), VerticalSliceMachineLayout.TubePortInteractionRadius))
+            {
+                bool tubePortAvailable = _machineBridge != null &&
+                    _machineBridge.IsMachineAvailableInCurrentChamber(MachineAutomationTuning.CreateTubePortId(0));
+                prompt = !tubePortAvailable
+                    ? "TUBE PORT 0 — STRONGROOM LOGISTICS OFFLINE"
+                    : _simulation.Economy.BagTotal > 0
+                        ? $"E — LOAD {_simulation.Economy.BagTotal:N0} GEMS INTO TUBE PORT"
+                        : "TUBE PORT 0 — INDUSTRIAL SALE INTAKE";
+            }
+            else if (IsNear(VerticalSliceMachineLayout.TransportDroneDockPosition, VerticalSliceMachineLayout.DroneDockInteractionRadius))
+            {
+                int assignedDrones = _machineBridge != null
+                    ? _machineBridge.GetAssignedTransportDroneCount(VerticalSliceMachineLayout.LocalPlayerIndex)
+                    : 0;
+                if (assignedDrones == 0)
+                {
+                    long costCents = -1L;
+                    if (_machineBridge != null)
+                    {
+                        costCents = _machineBridge.TryGetNextLockedTransportDrone(out _, out costCents) ? costCents : -1L;
+                    }
+
+                    prompt = costCents >= 0L
+                        ? $"E — BUY TRANSPORT DRONE {FormatMoney(costCents)}"
+                        : "DRONE DOCK — FLEET COMPLETE";
+                }
+                else
+                {
+                    prompt = _simulation.Economy.BagTotal > 0
+                        ? $"E — DISPATCH DRONE FOR {_simulation.Economy.BagTotal:N0}-GEM BAG"
+                        : "DRONE DOCK — LOAD YOUR BAG FIRST";
+                }
+            }
+            else if (IsNear(FencePosition, 2.35f))
             {
                 prompt = _simulation.Economy.BagTotal > 0
                     ? $"E — FENCE {_simulation.Economy.BagTotal:N0} GEMS"
@@ -1396,6 +1677,12 @@ namespace StealEveryGem.VerticalSlice
                 {
                     prompt = $"DESCENT ROPE — HATCH SEALED, {UnfencedGemsInCurrentChamber():N0} GEMS REMAIN";
                 }
+            }
+            else if (_simulation.Economy.EquippedTool == PlayableToolId.TubeLance && _machineBridge != null && _machineBridge.IsTubeLanceConnected)
+            {
+                prompt = _digTargetValid
+                    ? "HOLD LMB — TUBE-LANCE GEMS ROUTE TO SALE"
+                    : "TUBE LANCE LINKED — AIM INTO THE GEM PIT";
             }
             else if (_simulation.Economy.IsBagFull)
             {

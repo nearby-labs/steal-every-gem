@@ -157,6 +157,27 @@ namespace StealEveryGem.Machines.Automation
             return result;
         }
 
+        /// <summary>
+        /// Exact aggregate composition currently owned by machine cargo, hoppers, and in-flight batches.
+        /// Integration lanes use this for conservation validation; it is never a per-gem object model.
+        /// </summary>
+        public GemStack[] GetTotalQueuedPayloadComposition()
+        {
+            var total = new GemPayload();
+            for (int i = 0; i < _orderedStates.Count; i++)
+            {
+                MachineRuntimeState state = _orderedStates[i];
+                total.AddRange(state.Hopper.Stacks);
+                total.AddRange(state.Cargo.Stacks);
+                for (int batchIndex = 0; batchIndex < state.PayloadBatches.Count; batchIndex++)
+                {
+                    total.AddRange(state.PayloadBatches[batchIndex].Stacks);
+                }
+            }
+
+            return total.ToArray();
+        }
+
         public MachineAutomationSnapshot CaptureState()
         {
             var snapshots = new MachineStateSnapshot[_orderedStates.Count];

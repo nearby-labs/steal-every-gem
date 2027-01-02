@@ -42,15 +42,32 @@ namespace StealEveryGem.Machines.Automation
                 throw new ArgumentException("Unsupported machines.automation save version " + version + ".", nameof(version));
             }
 
-            MachineAutomationSaveData data = serializer.Deserialize<MachineAutomationSaveData>(json);
-            if (data == null)
+            var rollback = new MachineAutomationSaveData
             {
-                throw new SaveSerializationException("machines.automation payload is empty.");
-            }
+                Machines = CaptureMachineEntries(),
+                ActiveTools = CaptureActiveTools(),
+                CrewFocuses = CaptureCrewFocuses()
+            };
 
-            RestoreMachineEntries(data.Machines ?? Array.Empty<MachineRuntimeSaveEntry>());
-            RestoreActiveTools(data.ActiveTools ?? Array.Empty<ToolId>());
-            RestoreCrewFocuses(data.CrewFocuses ?? Array.Empty<PlayerFocusSaveEntry>());
+            try
+            {
+                MachineAutomationSaveData data = serializer.Deserialize<MachineAutomationSaveData>(json);
+                if (data == null)
+                {
+                    throw new SaveSerializationException("machines.automation payload is empty.");
+                }
+
+                RestoreMachineEntries(data.Machines ?? Array.Empty<MachineRuntimeSaveEntry>());
+                RestoreActiveTools(data.ActiveTools ?? Array.Empty<ToolId>());
+                RestoreCrewFocuses(data.CrewFocuses ?? Array.Empty<PlayerFocusSaveEntry>());
+            }
+            catch
+            {
+                RestoreMachineEntries(rollback.Machines);
+                RestoreActiveTools(rollback.ActiveTools);
+                RestoreCrewFocuses(rollback.CrewFocuses);
+                throw;
+            }
         }
 
         private MachineRuntimeSaveEntry[] CaptureMachineEntries()

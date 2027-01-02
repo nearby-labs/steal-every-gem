@@ -38,6 +38,8 @@ namespace StealEveryGem.PlayableCore
         public ulong VisualCellTotalVirtualGems { get; set; }
         public long[] BurstAccumulatorMicroGems { get; set; } = Array.Empty<long>();
         public long[] NextBurstUseMicroseconds { get; set; } = Array.Empty<long>();
+        public string MachineAutomationJson { get; set; } = string.Empty;
+        public string MachineToolAutomationJson { get; set; } = string.Empty;
         public PlayerSaveTransform? PlayerTransform { get; set; }
     }
 
@@ -58,7 +60,12 @@ namespace StealEveryGem.PlayableCore
             return CaptureJson(simulation, playerTransform, null);
         }
 
-        public static string CaptureJson(GameSimulation simulation, PlayerSaveTransform? playerTransform, long[]? visualCellRemaining)
+        public static string CaptureJson(
+            GameSimulation simulation,
+            PlayerSaveTransform? playerTransform,
+            long[]? visualCellRemaining,
+            string? machineAutomationJson = null,
+            string? machineToolAutomationJson = null)
         {
             if (simulation == null)
             {
@@ -96,6 +103,8 @@ namespace StealEveryGem.PlayableCore
                 VisualCellTotalVirtualGems = visualCellRemaining is { Length: > 0 } ? GemCatalog.GetChamber(simulation.CurrentChamber).TotalGems : 0UL,
                 BurstAccumulatorMicroGems = simulation.SnapshotBurstAccumulatorMicroGems(),
                 NextBurstUseMicroseconds = simulation.SnapshotNextBurstUseMicroseconds(),
+                MachineAutomationJson = machineAutomationJson ?? string.Empty,
+                MachineToolAutomationJson = machineToolAutomationJson ?? string.Empty,
                 PlayerTransform = playerTransform,
             };
 

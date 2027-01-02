@@ -178,14 +178,23 @@ namespace StealEveryGem.PlayableCore
             return acceptedTotal;
         }
 
-        public SaleReceipt FenceBag()
+        /// <summary>
+        /// Atomically fences an exact aggregate payload that is already outside the bag.
+        /// Machine logistics use this path; manual bag fencing clones the bag into the same transaction logic.
+        /// </summary>
+        public SaleReceipt FenceExact(GemCountSet gems)
         {
+            if (gems == null)
+            {
+                throw new ArgumentNullException(nameof(gems));
+            }
+
             var lines = new List<SaleLine>();
             long totalCents = 0;
             for (int i = 0; i < GemCatalog.GemTypeCount; i++)
             {
                 var type = (GemTypeId)i;
-                ulong count = BagCounts[type];
+                ulong count = gems[type];
                 if (count == 0)
                 {
                     continue;
@@ -206,10 +215,16 @@ namespace StealEveryGem.PlayableCore
                 FencedCounts[line.Type] += line.Count;
             }
 
-            BagCounts.Clear();
             WalletCents = nextWalletCents;
             LifetimeFencedCents = nextLifetimeFencedCents;
             return new SaleReceipt(lines, totalCents);
+        }
+
+        public SaleReceipt FenceBag()
+        {
+            SaleReceipt receipt = FenceExact(BagCounts.Clone());
+            BagCounts.Clear();
+            return receipt;
         }
 
         public long GetUnitPriceCents(GemTypeId type)
@@ -253,6 +268,27 @@ namespace StealEveryGem.PlayableCore
         public bool IsChamberFenced(ChamberId chamber)
         {
             return FencedTotalForChamber(chamber) >= GemCatalog.GetChamber(chamber).TotalGems;
+        }
+
+        internal bool TrySpendCents(long amountCents)
+        {
+            if (amountCents < 0L || WalletCents < amountCents)
+            {
+                return false;
+            }
+
+            WalletCents -= amountCents;
+            return true;
+        }
+
+        internal void DepositCents(long amountCents)
+        {
+            if (amountCents < 0L)
+            {
+                throw new ArgumentOutOfRangeException(nameof(amountCents));
+            }
+
+            WalletCents = checked(WalletCents + amountCents);
         }
 
         public void RestoreWallet(long walletCents, long lifetimeFencedCents)

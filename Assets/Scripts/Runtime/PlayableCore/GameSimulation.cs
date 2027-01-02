@@ -334,9 +334,23 @@ namespace StealEveryGem.PlayableCore
                 throw new InvalidOperationException("Bag accepted a different count than the vault extraction transaction.");
             }
 
+            RecordExternalExtraction(extracted);
+            return extracted;
+        }
+
+        /// <summary>
+        /// Records gems removed from the authoritative vault ledger by machine automation after the ledger mutation
+        /// has already succeeded. The extraction source remains responsible for conserving the extracted payload.
+        /// </summary>
+        internal void RecordExternalExtraction(ulong extracted)
+        {
+            if (extracted == 0UL)
+            {
+                return;
+            }
+
             LifetimeExtractedGems += extracted;
             AdvanceCaratProgress(extracted);
-            return extracted;
         }
 
         private void AdvanceCaratProgress(ulong extracted)

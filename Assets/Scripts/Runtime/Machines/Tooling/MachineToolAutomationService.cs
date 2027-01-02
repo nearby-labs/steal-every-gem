@@ -412,6 +412,25 @@ namespace StealEveryGem.Machines.Tooling
             return true;
         }
 
+        /// <summary>
+        /// Exact aggregate payload held inside high-tier tool automation before it reaches a bag, tube port, or sale.
+        /// Completed net hauls are intentionally excluded because their composition has already returned to the bag.
+        /// </summary>
+        public GemStack[] GetTotalQueuedPayloadComposition()
+        {
+            var total = new GemPayload();
+            for (int i = 0; i < _players.Length; i++)
+            {
+                PlayerAutomationState player = _players[i];
+                total.AddRange(player.CargoNet.Payload.Stacks);
+                total.AddRange(player.NetLauncher.Payload.Stacks);
+                total.AddRange(player.TubeLance.Hopper.Stacks);
+                total.AddRange(player.Laser.Hopper.Stacks);
+            }
+
+            return total.ToArray();
+        }
+
         private MachineOperationResult BeginNetAction(int playerIndex, ToolId tool, GemChunkCoordinate target)
         {
             ValidatePlayerIndex(playerIndex);
