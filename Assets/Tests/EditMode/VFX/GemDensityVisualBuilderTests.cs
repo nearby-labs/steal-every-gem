@@ -48,6 +48,12 @@ namespace StealEveryGem.Tests.VFX
                 GemChunkLedgerState empty = snapshot.Chambers[0].Chunks[3];
                 empty.RemainingCount = 0L;
                 empty.RemainingByGem = Array.Empty<GemStack>();
+                snapshot.Chambers[0].RemainingCount = 3000L;
+                snapshot.Chambers[0].RemainingByGem = new[]
+                {
+                    new GemStack(GemId.Sapphire, 2250L),
+                    new GemStack(GemId.Emerald, 750L)
+                };
 
                 GemDensityVisualBuildResult result = GemDensityVisualBuilder.Build(snapshot, catalog, GemVisualQualitySettings.CreateDefault());
                 Assert.AreEqual(3, result.VisualizedChunkCount);

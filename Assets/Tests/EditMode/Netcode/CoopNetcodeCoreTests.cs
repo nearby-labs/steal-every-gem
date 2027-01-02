@@ -2,8 +2,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Runtime.Serialization.Formatters.Binary;
 using System.Text;
 using NUnit.Framework;
 using StealEveryGem.Core.Contracts;
@@ -110,7 +108,7 @@ namespace StealEveryGem.Tests.Netcode
             var clientInventory = new TestInventoryService();
             var serverGateway = new FoundationCoopSimulationGateway(serverLedger, serverInventory, null, null);
             var clientGateway = new FoundationCoopSimulationGateway(clientLedger, clientInventory, null, null);
-            var harness = new CoopLoopbackHarness(config, serverGateway, clientGateway, new ManagedJsonSerializer());
+            var harness = new CoopLoopbackHarness(config, serverGateway, clientGateway, new UnityJsonSaveSerializer());
             harness.Authority.StartRun(77UL, 1U, 123456UL);
             var key = new CoopPlayerKey("loop.player");
             CoopHelloResult hello = harness.ConnectLocalPlayer(key, "Loop");
@@ -153,7 +151,7 @@ namespace StealEveryGem.Tests.Netcode
             var clientInventory = new TestInventoryService();
             var serverGateway = new FoundationCoopSimulationGateway(serverLedger, serverInventory, null, null);
             var clientGateway = new FoundationCoopSimulationGateway(clientLedger, clientInventory, null, null);
-            var harness = new CoopLoopbackHarness(config, serverGateway, clientGateway, new ManagedJsonSerializer());
+            var harness = new CoopLoopbackHarness(config, serverGateway, clientGateway, new UnityJsonSaveSerializer());
             harness.Authority.StartRun(78UL, 1U, 99UL);
             var key = new CoopPlayerKey("snapshot.player");
             CoopHelloResult hello = harness.ConnectLocalPlayer(key, "Snapshot");
@@ -177,7 +175,7 @@ namespace StealEveryGem.Tests.Netcode
             var serverLedger = new TestGemLedger();
             var serverInventory = new TestInventoryService();
             var serverGateway = new FoundationCoopSimulationGateway(serverLedger, serverInventory, null, null);
-            var harness = new CoopLoopbackHarness(config, serverGateway, serverGateway, new ManagedJsonSerializer());
+            var harness = new CoopLoopbackHarness(config, serverGateway, serverGateway, new UnityJsonSaveSerializer());
             harness.Authority.StartRun(91UL, 1U, 55UL);
             var key = new CoopPlayerKey("tool.player");
             Assert.IsTrue(harness.ConnectLocalPlayer(key, "Tools").Accepted);
@@ -185,7 +183,7 @@ namespace StealEveryGem.Tests.Netcode
             Assert.IsFalse(harness.SubmitThroughCommandCodec(selectBucket).Accepted);
 
             var ownedGateway = new FoundationCoopSimulationGateway(serverLedger, serverInventory, null, null, 30L, new TestToolOwnership());
-            var ownedHarness = new CoopLoopbackHarness(config, ownedGateway, ownedGateway, new ManagedJsonSerializer());
+            var ownedHarness = new CoopLoopbackHarness(config, ownedGateway, ownedGateway, new UnityJsonSaveSerializer());
             ownedHarness.Authority.StartRun(91UL, 1U, 55UL);
             Assert.IsTrue(ownedHarness.ConnectLocalPlayer(key, "Tools").Accepted);
             Assert.IsTrue(ownedHarness.SubmitThroughCommandCodec(selectBucket).Accepted);
@@ -318,36 +316,6 @@ namespace StealEveryGem.Tests.Netcode
             public void ApplySnapshot(CoopSnapshotApplyResult snapshot)
             {
                 SnapshotCount++;
-            }
-        }
-
-        /// <summary>Managed binary roundtrip serializer used only so license-free external validation does not enter Unity native JsonUtility.</summary>
-        private sealed class ManagedJsonSerializer : ISaveJsonSerializer
-        {
-            public string Serialize<T>(T value)
-            {
-                using (var stream = new MemoryStream())
-                {
-#pragma warning disable SYSLIB0011
-                    new BinaryFormatter().Serialize(stream, value);
-#pragma warning restore SYSLIB0011
-                    return Convert.ToBase64String(stream.ToArray());
-                }
-            }
-
-            public T Deserialize<T>(string json)
-            {
-                return (T)Deserialize(json, typeof(T));
-            }
-
-            public object Deserialize(string json, Type type)
-            {
-                using (var stream = new MemoryStream(Convert.FromBase64String(json)))
-                {
-#pragma warning disable SYSLIB0011
-                    return new BinaryFormatter().Deserialize(stream);
-#pragma warning restore SYSLIB0011
-                }
             }
         }
 

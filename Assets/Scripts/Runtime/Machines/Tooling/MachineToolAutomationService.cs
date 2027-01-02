@@ -26,6 +26,7 @@ namespace StealEveryGem.Machines.Tooling
         private const double CargoNetOutboundSeconds = 0.65;
         private const double NetLauncherOutboundSeconds = 0.35;
         private const double NetLauncherHaulSeconds = 0.65;
+        private const long NetLauncherBaseBurstGemCount = 1450L;
         private const double CargoNetCooldownSeconds = 1.5;
         private const double ContinuousBatchSeconds = 0.25;
         private const double LaserSaleBatchSeconds = 1.0;
@@ -526,7 +527,7 @@ namespace StealEveryGem.Machines.Tooling
 
             long burst = tool == ToolId.CargoNet
                 ? definition.BurstGemCount
-                : (long)Math.Ceiling(definition.NominalBaseGemsPerSecond * Math.Max(1.0f, definition.InteractionSeconds));
+                : NetLauncherBaseBurstGemCount;
             burst = (long)Math.Ceiling(burst * GetToolRateMultiplier(tool));
             long maximum = Math.Min(burst, bag.FreeCapacity);
             if (maximum <= 0L)

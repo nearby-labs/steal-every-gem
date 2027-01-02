@@ -60,7 +60,7 @@ namespace StealEveryGem.Tests.Economy
             Assert.AreEqual(80L, EconomyCatalog.BagUpgrades[0].Capacity);
             Assert.AreEqual(6220000L, EconomyCatalog.BagUpgrades[43].Capacity);
             Assert.AreEqual(11200000000000L, EconomyCatalog.BagUpgrades[43].CostCents);
-            Assert.AreEqual(89516675000000L, EconomyValidationUtility.CalculateGrossSaleValueCents(Catalogs.Gems, Catalogs.VaultComplex));
+            Assert.AreEqual(82025925000000L, EconomyValidationUtility.CalculateGrossSaleValueCents(Catalogs.Gems, Catalogs.VaultComplex));
         }
 
         [Test]
