@@ -188,6 +188,11 @@ namespace StealEveryGem.VerticalSlice
 
         public void RequestContinue()
         {
+            if (CurrentState != UiMenuState.Title)
+            {
+                return;
+            }
+
             ClearTransientViews();
             RefreshSaveStatus();
             if (!_hasValidSave)
@@ -205,6 +210,11 @@ namespace StealEveryGem.VerticalSlice
 
         public void RequestNewHeist()
         {
+            if (CurrentState != UiMenuState.Title)
+            {
+                return;
+            }
+
             IsControlsOpen = false;
             FeedbackMessage = string.Empty;
             RefreshSaveStatus();
@@ -219,6 +229,11 @@ namespace StealEveryGem.VerticalSlice
 
         public void ConfirmNewHeist()
         {
+            if (CurrentState != UiMenuState.Title)
+            {
+                return;
+            }
+
             IsConfirmingNewHeist = false;
             IsControlsOpen = false;
             FeedbackMessage = string.Empty;
@@ -418,7 +433,10 @@ namespace StealEveryGem.VerticalSlice
         public void ResetSettingsToDefaults()
         {
             ApplyUserSettingsData(VerticalSliceUserSettingsData.CreateDefault(), persist: true);
-            FeedbackMessage = "Settings reset to defaults.";
+            if (string.IsNullOrEmpty(FeedbackMessage))
+            {
+                FeedbackMessage = "Settings reset to defaults.";
+            }
         }
 
         bool IGameFlowUiGateway.TryStartNewVault(out string errorMessage)

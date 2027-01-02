@@ -197,6 +197,7 @@ namespace StealEveryGem.VerticalSlice
             VerticalSliceUserSettingsData sanitized = settings.Clone();
             sanitized.ValidateAndClamp();
 
+            string tempPath = FilePath + ".tmp";
             try
             {
                 string? directory = Path.GetDirectoryName(FilePath);
@@ -205,13 +206,24 @@ namespace StealEveryGem.VerticalSlice
                     Directory.CreateDirectory(directory);
                 }
 
-                string tempPath = FilePath + ".tmp";
                 File.WriteAllText(tempPath, JsonSerializer.Serialize(sanitized, JsonOptions));
                 File.Move(tempPath, FilePath, true);
                 return true;
             }
             catch (Exception ex)
             {
+                try
+                {
+                    if (File.Exists(tempPath))
+                    {
+                        File.Delete(tempPath);
+                    }
+                }
+                catch
+                {
+                    // Best-effort cleanup of failed temp write.
+                }
+
                 error = ex.Message;
                 return false;
             }
