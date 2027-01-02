@@ -22,7 +22,13 @@ fi
 HOME_DIR="${BLOODSHOT_DOCKER_HOME:-$HOME/bloodshot-docker-home}"
 mkdir -p "$HOME_DIR"
 
+gpu_args=()
+if [[ "${BLOODSHOT_DOCKER_GPU:-0}" == "1" ]]; then
+  gpu_args+=(--gpus all -e NVIDIA_VISIBLE_DEVICES=all -e NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics,video)
+fi
+
 docker run --rm \
+  "${gpu_args[@]}" \
   --user "$(id -u):$(id -g)" \
   -e HOME="$HOME_DIR" \
   -v "$HOME_DIR:$HOME_DIR" \

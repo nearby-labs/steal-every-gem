@@ -2,7 +2,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace StealEveryGem.Cinematic.Tests
 {
@@ -15,11 +17,14 @@ namespace StealEveryGem.Cinematic.Tests
             public int PlayCalls;
             public int StopCalls;
             public float LastFadeOutSeconds;
+            public CinematicPlaybackRequest LastRequest;
+            public CinematicPlaybackAcceptance NextAcceptance = CinematicPlaybackAcceptance.Accepted;
 
             public CinematicPlaybackAcceptance TryPlay(CinematicPlaybackRequest request)
             {
                 PlayCalls++;
-                return CinematicPlaybackAcceptance.Accepted;
+                LastRequest = request;
+                return NextAcceptance;
             }
 
             public void Stop(float fadeOutSeconds)
@@ -56,6 +61,19 @@ namespace StealEveryGem.Cinematic.Tests
             Assert.IsTrue(service.AttachSink(sink));
             Assert.AreEqual(CinematicPlaybackAcceptance.InvalidRequest, service.TryPlay(new CinematicPlaybackRequest(CinematicCueId.None)));
             Assert.AreEqual(0, sink.PlayCalls);
+        }
+
+        [Test]
+        public void SinkMediaMissingPropagatesWithoutEnteringPlaybackState()
+        {
+            var service = new CinematicPlaybackService();
+            var sink = new FakeSink { NextAcceptance = CinematicPlaybackAcceptance.MediaMissing };
+            Assert.IsTrue(service.AttachSink(sink));
+
+            Assert.AreEqual(CinematicPlaybackAcceptance.MediaMissing, service.TryPlay(new CinematicPlaybackRequest(CinematicCueId.IntroReveal)));
+            Assert.AreEqual(CinematicPlaybackState.Idle, service.State);
+            Assert.AreEqual(CinematicCueId.None, service.CurrentCue);
+            Assert.AreEqual(1, sink.PlayCalls);
         }
 
         [Test]
@@ -127,6 +145,72 @@ namespace StealEveryGem.Cinematic.Tests
             Assert.AreEqual(6.0, intro.DurationSeconds, 0.0001);
             Assert.IsTrue(intro.RequiredInUnity);
             Assert.IsFalse(CinematicMediaCatalog.TryGet(CinematicCueId.None, out _));
+        }
+
+        [Test]
+        public void CueAdapterMapsGameplayFacingCuesExactly()
+        {
+            var service = new CinematicPlaybackService();
+            var sink = new FakeSink();
+            Assert.IsTrue(service.AttachSink(sink));
+            var adapter = new CinematicCueAdapter(service);
+
+            Assert.AreEqual(CinematicPlaybackAcceptance.Accepted, adapter.PlayIntroReveal());
+            Assert.AreEqual(CinematicCueId.IntroReveal, sink.LastRequest.Cue);
+            Assert.IsFalse(sink.LastRequest.Loop);
+            Assert.IsTrue(sink.LastRequest.AudioEnabled);
+            sink.RaiseStarted(CinematicCueId.IntroReveal);
+            sink.RaiseEnded(CinematicCueId.IntroReveal, CinematicPlaybackEndReason.Completed);
+
+            Assert.AreEqual(CinematicPlaybackAcceptance.Accepted, adapter.PlayChamberLayerTransition());
+            Assert.AreEqual(CinematicCueId.LayerTransition, sink.LastRequest.Cue);
+            sink.RaiseStarted(CinematicCueId.LayerTransition);
+            sink.RaiseEnded(CinematicCueId.LayerTransition, CinematicPlaybackEndReason.Completed);
+
+            Assert.AreEqual(CinematicPlaybackAcceptance.Accepted, adapter.PlayFinalCompletion());
+            Assert.AreEqual(CinematicCueId.VaultCompletion, sink.LastRequest.Cue);
+            sink.RaiseStarted(CinematicCueId.VaultCompletion);
+            sink.RaiseEnded(CinematicCueId.VaultCompletion, CinematicPlaybackEndReason.Completed);
+
+            int acceptedCalls = sink.PlayCalls;
+            Assert.AreEqual(CinematicPlaybackAcceptance.InvalidRequest, adapter.PlayIntroReveal(-0.01f));
+            Assert.AreEqual(acceptedCalls, sink.PlayCalls);
+        }
+
+        [Test]
+        public void CueAdapterPropagatesNoSinkInsteadOfPretendingPlayback()
+        {
+            var adapter = new CinematicCueAdapter(new CinematicPlaybackService());
+            Assert.AreEqual(CinematicPlaybackAcceptance.NoSink, adapter.PlayFinalCompletion());
+        }
+
+        [Test]
+        public void ControllerReportsMediaMissingForAbsentStreamingAssetWithoutPretendingPlayback()
+        {
+            var root = new GameObject("CinematicMissingMediaTest");
+            root.SetActive(false);
+            try
+            {
+                var controller = root.AddComponent<CinematicPlaybackController>();
+                var binding = new CinematicPlaybackController.ClipBinding
+                {
+                    Cue = CinematicCueId.IntroReveal,
+                    StreamingAssetsRelativePath = "Cinematics/__definitely_missing__.webm"
+                };
+                FieldInfo? clipsField = typeof(CinematicPlaybackController).GetField("clips", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.IsNotNull(clipsField);
+                clipsField!.SetValue(controller, new[] { binding });
+                root.SetActive(true);
+
+                Assert.AreEqual(CinematicPlaybackAcceptance.MediaMissing, controller.TryPlay(new CinematicPlaybackRequest(CinematicCueId.IntroReveal)));
+                Assert.AreEqual(CinematicCueId.None, controller.ActiveCue);
+                Assert.IsFalse(controller.IsPreparing);
+                Assert.IsFalse(controller.IsDisplayVisible);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
         }
 
         [Test]

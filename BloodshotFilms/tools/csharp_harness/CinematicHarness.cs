@@ -3,6 +3,11 @@
 using System;
 using System.Collections.Generic;
 using StealEveryGem.Cinematic;
+using StealEveryGem.Core.Bootstrap;
+using StealEveryGem.Core.Events;
+using StealEveryGem.Core.Random;
+using StealEveryGem.Core.Services;
+using StealEveryGem.Core.Time;
 
 internal static class CinematicHarness
 {
@@ -13,11 +18,14 @@ internal static class CinematicHarness
         public int PlayCalls;
         public int StopCalls;
         public float LastFadeOutSeconds;
+        public CinematicPlaybackRequest LastRequest;
+        public CinematicPlaybackAcceptance NextAcceptance = CinematicPlaybackAcceptance.Accepted;
 
         public CinematicPlaybackAcceptance TryPlay(CinematicPlaybackRequest request)
         {
             PlayCalls++;
-            return CinematicPlaybackAcceptance.Accepted;
+            LastRequest = request;
+            return NextAcceptance;
         }
 
         public void Stop(float fadeOutSeconds)
@@ -65,6 +73,12 @@ internal static class CinematicHarness
         Require(service.TryPlay(new CinematicPlaybackRequest(CinematicCueId.None)) == CinematicPlaybackAcceptance.InvalidRequest, "invalid cue rejected before sink");
         Require(sink.PlayCalls == 0, "invalid request does not reach sink");
 
+        sink.NextAcceptance = CinematicPlaybackAcceptance.MediaMissing;
+        Require(service.TryPlay(new CinematicPlaybackRequest(CinematicCueId.IntroReveal)) == CinematicPlaybackAcceptance.MediaMissing, "missing media acceptance propagates exactly");
+        Require(service.State == CinematicPlaybackState.Idle, "missing media does not enter preparing");
+        Require(service.CurrentCue == CinematicCueId.None, "missing media does not become current cue");
+        sink.NextAcceptance = CinematicPlaybackAcceptance.Accepted;
+
         CinematicCueId started = CinematicCueId.None;
         CinematicCueId ended = CinematicCueId.None;
         CinematicPlaybackEndReason? reason = null;
@@ -95,6 +109,49 @@ internal static class CinematicHarness
         RequireNear(6.0f, (float)intro.DurationSeconds, 0.0001f, "intro duration exact");
         Require(intro.RequiredInUnity, "intro is required in Unity");
         Require(!CinematicMediaCatalog.TryGet(CinematicCueId.None, out _), "none cue absent from catalog");
+
+        var adapterWithoutSink = new CinematicCueAdapter(new CinematicPlaybackService());
+        Require(adapterWithoutSink.PlayFinalCompletion() == CinematicPlaybackAcceptance.NoSink, "cue adapter propagates missing sink exactly");
+
+        var registry = new ServiceRegistry();
+        var context = new GameRuntimeContext(registry, new EventBus(), new DeterministicGameClock(), new XorShift64Random(6101UL));
+        var bootstrapModule = new CinematicBootstrapModule();
+        bootstrapModule.ConfigureServices(registry, context);
+        bootstrapModule.ConfigureServices(registry, context);
+        bool playbackResolved = registry.TryResolve<ICinematicPlaybackService>(out ICinematicPlaybackService registeredPlayback);
+        bool concretePlaybackResolved = registry.TryResolve<CinematicPlaybackService>(out CinematicPlaybackService concretePlayback);
+        bool adapterResolved = registry.TryResolve<ICinematicCueAdapter>(out ICinematicCueAdapter registeredAdapter);
+        bool concreteAdapterResolved = registry.TryResolve<CinematicCueAdapter>(out CinematicCueAdapter concreteAdapter);
+        Require(playbackResolved && concretePlaybackResolved, "bootstrap registers playback service contracts");
+        Require(adapterResolved && concreteAdapterResolved, "bootstrap registers cue adapter contracts");
+        Require(ReferenceEquals(registeredPlayback, concretePlayback), "playback service contracts share one instance");
+        Require(ReferenceEquals(registeredAdapter, concreteAdapter), "cue adapter contracts share one instance");
+        Require(registeredAdapter.PlayIntroReveal() == CinematicPlaybackAcceptance.NoSink, "registered cue adapter preserves missing sink acceptance");
+
+        var adapterService = new CinematicPlaybackService();
+        var adapterSink = new FakeSink();
+        Require(adapterService.AttachSink(adapterSink), "attach cue adapter sink");
+        var cueAdapter = new CinematicCueAdapter(adapterService);
+
+        Require(cueAdapter.PlayIntroReveal() == CinematicPlaybackAcceptance.Accepted, "intro cue accepted");
+        Require(adapterSink.LastRequest.Cue == CinematicCueId.IntroReveal, "intro adapter maps exact cue");
+        Require(!adapterSink.LastRequest.Loop && adapterSink.LastRequest.AudioEnabled, "intro request is non-looping audio playback");
+        adapterSink.RaiseStarted(CinematicCueId.IntroReveal);
+        adapterSink.RaiseEnded(CinematicCueId.IntroReveal, CinematicPlaybackEndReason.Completed);
+
+        Require(cueAdapter.PlayChamberLayerTransition() == CinematicPlaybackAcceptance.Accepted, "layer transition cue accepted");
+        Require(adapterSink.LastRequest.Cue == CinematicCueId.LayerTransition, "transition adapter maps exact cue");
+        adapterSink.RaiseStarted(CinematicCueId.LayerTransition);
+        adapterSink.RaiseEnded(CinematicCueId.LayerTransition, CinematicPlaybackEndReason.Completed);
+
+        Require(cueAdapter.PlayFinalCompletion() == CinematicPlaybackAcceptance.Accepted, "final completion cue accepted");
+        Require(adapterSink.LastRequest.Cue == CinematicCueId.VaultCompletion, "completion adapter maps exact cue");
+        adapterSink.RaiseStarted(CinematicCueId.VaultCompletion);
+        adapterSink.RaiseEnded(CinematicCueId.VaultCompletion, CinematicPlaybackEndReason.Completed);
+
+        int acceptedCalls = adapterSink.PlayCalls;
+        Require(cueAdapter.PlayIntroReveal(-0.01f) == CinematicPlaybackAcceptance.InvalidRequest, "adapter preserves invalid-fade rejection");
+        Require(adapterSink.PlayCalls == acceptedCalls, "invalid adapter request does not reach sink");
 
         CinematicRectF wide = CinematicLetterbox.Fit(200f, 100f, 16f / 9f);
         RequireNear(100f, wide.Height, 0.0001f, "wide fit height");

@@ -25,7 +25,7 @@ for id in "${films[@]}"; do
   if [[ "$MODE" == "master" ]]; then
     rel="$(jq -r --arg id "$id" '.films[] | select(.id == $id) | .exports.mp4' "$MANIFEST")"
     out="$ROOT/Artifacts/Cinematics/$rel"
-    preset=(--preset master)
+    preset=(--preset master --resume)
   else
     out="$ROOT/Artifacts/Cinematics/previs/$id-previs.mp4"
     preset=(--previs)

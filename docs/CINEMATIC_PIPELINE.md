@@ -108,6 +108,10 @@ BLOODSHOT_TRACE=cpu BLOODSHOT_SPP=1 \
 ./BloodshotFilms/tools/render_all.sh master vault_reveal
 ./BloodshotFilms/tools/render_all.sh master all
 
+# Optional hardware acceleration when the host has NVIDIA Container Toolkit configured.
+# Output settings are unchanged; the GPU only replaces the CPU tracing backend.
+BLOODSHOT_DOCKER_GPU=1 ./BloodshotFilms/tools/render_all.sh master all
+
 # No-audio timing/layout previs.
 ./BloodshotFilms/tools/render_all.sh previs vacuum_stream
 
@@ -128,7 +132,7 @@ BLOODSHOT_TRACE=cpu BLOODSHOT_SPP=1 \
 ./BloodshotFilms/tools/qa_delivery.sh zero_count_title
 ```
 
-`render_all.sh` intentionally renders only on explicit invocation and writes logs beside the artifacts. Nothing under `Artifacts/` is committed.
+`render_all.sh` intentionally renders only on explicit invocation and writes logs beside the artifacts. Master renders pass Bloodshot `--resume`, staging frames atomically under `<out>.resume/` so interrupted long path-traced renders can continue without changing deterministic output settings. Nothing under `Artifacts/` is committed.
 
 ## 7. Deterministic QA gate
 
@@ -141,21 +145,20 @@ Run all four layers before delivery.
 
 ## 8. Unity integration contract
 
-The integration-ready embedded package source is in `BloodshotFilms/UnityIntegration`. It is deliberately outside `Assets/` because this lane does not own `Packages/manifest.json` or shared scenes.
+The integration-ready local package source is in `BloodshotFilms/UnityIntegration` and is installed by `Packages/manifest.json` as `file:../BloodshotFilms/UnityIntegration`. Keeping the package at that path avoids a copied parallel integration source.
 
 Integration lead steps:
 
-1. Copy or symlink `BloodshotFilms/UnityIntegration` to `Packages/com.stealeverygem.cinematic` (or embed it under `Assets/Packages/` using Unity's local-package workflow) and add the local package reference to `Packages/manifest.json`.
-2. Place validated WebM derivatives in `Assets/Video/Cinematics` for Linux-editor iteration or `StreamingAssets/Cinematics` for platform-direct playback. Keep MP4 masters outside runtime when targeting Linux editor.
-3. Add a `CinematicPlayer` object using `CinematicPlaybackController`: `VideoPlayer.renderMode = RenderTexture`, exact 1920×1080 render texture, prepare-before-reveal, audio routed through `AudioSource` when mixer ducking matters.
-4. Display the render texture through UGUI `RawImage` or a world-space unlit material. The UI lane owns layout/letterbox presentation; this lane supplies `CinematicLetterbox` aspect-fit math and the playback controller.
-5. Gameplay/progression lanes call `ICinematicPlaybackService.TryPlay(new CinematicPlaybackRequest(CinematicCueId.<id>))` or publish future typed progression events mapped by an integration module. The cinematic service never mutates simulation state.
-6. Required scene hooks are documented in `docs/cinematic/UNITY_INTEGRATION.md`; no shared scene file is edited by this lane.
+1. Place validated WebM derivatives in `Assets/Video/Cinematics` for Linux-editor iteration or `StreamingAssets/Cinematics` for platform-direct playback. Keep MP4 masters outside runtime when targeting Linux editor.
+2. Add a `CinematicPlayer` object using `CinematicPlaybackController`: `VideoPlayer.renderMode = RenderTexture`, exact 1920×1080 render texture, prepare-before-reveal, audio routed through `AudioSource` when mixer ducking matters.
+3. Display the render texture through UGUI `RawImage` or a world-space unlit material. The UI lane owns layout/letterbox presentation; this lane supplies `CinematicLetterbox` aspect-fit math and the playback controller.
+4. Central gameplay/progression integration resolves `ICinematicCueAdapter` and calls `PlayIntroReveal`, `PlayChamberLayerTransition`, or `PlayFinalCompletion` after the corresponding simulation transition is committed. The cinematic service never mutates simulation state, and missing media returns explicit `MediaMissing` acceptance rather than fake playback.
+5. Required scene hooks are documented in `docs/cinematic/UNITY_INTEGRATION.md`; no shared scene file or `VerticalSliceGameController` rewrite is owned by this lane.
 
 ## 9. Acceptance criteria for this lane
 
 - Six canonical `.blood` film sources compile and pass `verify` in the pinned container.
 - Static validation covers manifest consistency, forbidden copied-media references, exact artifact paths, required approval frames, deterministic seeds, command coverage, and C# integration logic.
-- C# pure logic compiles and its console tests pass with the local Unity Mono toolchain; Unity-specific source compiles against Unity assemblies where practical.
+- C# pure logic compiles and its console tests pass with the local Unity Mono toolchain; exact uGUI runtime sources, the cinematic package, its bootstrap dependency closure, editor validation, and package tests compile against Unity 7 assemblies with the editor's bundled dotnet Roslyn compiler.
 - GLB/key-art/full renders are generated artifacts, not committed binaries. The zero-count title master/WebM path has been used as the end-to-end smoke render; longer path-traced shots are rendered only after still approval because CPU cost is significant.
 - Integration gaps are reported explicitly rather than editing foundation contracts or shared project files.

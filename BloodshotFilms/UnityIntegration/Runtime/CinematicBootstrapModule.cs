@@ -22,8 +22,11 @@ namespace StealEveryGem.Cinematic
             }
 
             var playback = new CinematicPlaybackService();
+            var cueAdapter = new CinematicCueAdapter(playback);
             services.RegisterSingleton<CinematicPlaybackService>(playback);
             services.RegisterSingleton<ICinematicPlaybackService>(playback);
+            services.RegisterSingleton<CinematicCueAdapter>(cueAdapter);
+            services.RegisterSingleton<ICinematicCueAdapter>(cueAdapter);
         }
     }
 }

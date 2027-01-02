@@ -160,8 +160,19 @@ namespace StealEveryGem.Cinematic
             bool hasUrl = !string.IsNullOrWhiteSpace(binding.StreamingAssetsRelativePath);
             if (!hasClip && !hasUrl)
             {
-                EndActivePlayback(CinematicPlaybackEndReason.MediaMissing);
+                Debug.LogWarning($"Cinematic media missing for {request.Cue}: binding has neither a VideoClip nor a StreamingAssets path.", this);
                 return CinematicPlaybackAcceptance.MediaMissing;
+            }
+
+            string? streamingAssetsUrl = null;
+            if (!hasClip)
+            {
+                streamingAssetsUrl = System.IO.Path.Combine(Application.streamingAssetsPath, binding.StreamingAssetsRelativePath);
+                if (IsFileSystemPath(streamingAssetsUrl) && !System.IO.File.Exists(streamingAssetsUrl))
+                {
+                    Debug.LogWarning($"Cinematic media missing for {request.Cue}: {streamingAssetsUrl}", this);
+                    return CinematicPlaybackAcceptance.MediaMissing;
+                }
             }
 
             if (_activeCue != CinematicCueId.None)
@@ -178,7 +189,7 @@ namespace StealEveryGem.Cinematic
             else
             {
                 videoPlayer.source = VideoSource.Url;
-                videoPlayer.url = System.IO.Path.Combine(Application.streamingAssetsPath, binding.StreamingAssetsRelativePath);
+                videoPlayer.url = streamingAssetsUrl;
             }
 
             videoPlayer.isLooping = request.Loop;
@@ -242,6 +253,11 @@ namespace StealEveryGem.Cinematic
                     Debug.LogWarning("CinematicPlaybackController could not attach because another cinematic sink is already registered.", this);
                 }
             }
+        }
+
+        private static bool IsFileSystemPath(string path)
+        {
+            return path.IndexOf("://", StringComparison.Ordinal) < 0;
         }
 
         private bool TryFindBinding(CinematicCueId cue, out ClipBinding binding)

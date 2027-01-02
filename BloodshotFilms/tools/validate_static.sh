@@ -14,6 +14,7 @@ echo "static validation: shell syntax"
 while IFS= read -r script; do
   bash -n "$script" || fail "bash syntax error in $script"
 done < <(find "$ROOT/BloodshotFilms/tools" -maxdepth 1 -name '*.sh' -print | sort)
+bash -n "$ROOT/Tools/bloodshot_docker.sh" || fail "bash syntax error in Tools/bloodshot_docker.sh"
 
 echo "static validation: manifest shape"
 jq empty "$MANIFEST" || fail "manifest is invalid JSON"
@@ -91,9 +92,24 @@ grep -q '^Artifacts/' "$ROOT/.gitignore" || fail ".gitignore does not ignore Art
 
 echo "static validation: package metadata"
 jq empty "$ROOT/BloodshotFilms/UnityIntegration/package.json" || fail "package.json is invalid"
+package_ref="$(jq -r '.dependencies["com.stealeverygem.cinematic"] // empty' "$ROOT/Packages/manifest.json")"
+[[ "$package_ref" == "file:../BloodshotFilms/UnityIntegration" ]] || fail "Packages/manifest.json does not install the local cinematic package"
+package_name="$(jq -r '.name' "$ROOT/BloodshotFilms/UnityIntegration/package.json")"
+[[ "$package_name" == "com.stealeverygem.cinematic" ]] || fail "local cinematic package name is $package_name"
 jq empty "$ROOT/BloodshotFilms/UnityIntegration/Runtime/StealEveryGem.Cinematic.asmdef" || fail "runtime asmdef is invalid"
 jq empty "$ROOT/BloodshotFilms/UnityIntegration/Editor/StealEveryGem.Cinematic.Editor.asmdef" || fail "editor asmdef is invalid"
 jq empty "$ROOT/BloodshotFilms/UnityIntegration/Tests/Editor/StealEveryGem.Cinematic.Tests.asmdef" || fail "test asmdef is invalid"
+for cue_method in PlayIntroReveal PlayChamberLayerTransition PlayFinalCompletion; do
+  grep -q "$cue_method" "$ROOT/BloodshotFilms/UnityIntegration/Runtime/CinematicCueAdapter.cs" || fail "cue adapter lacks $cue_method"
+done
+for package_dir in Runtime Editor Tests Tests/Editor; do
+  [[ -f "$ROOT/BloodshotFilms/UnityIntegration/$package_dir.meta" ]] || fail "missing Unity folder meta for package $package_dir"
+done
+while IFS= read -r package_file; do
+  [[ -f "$package_file.meta" ]] || fail "missing Unity meta for package file ${package_file#$ROOT/}"
+done < <(find "$ROOT/BloodshotFilms/UnityIntegration/Runtime" "$ROOT/BloodshotFilms/UnityIntegration/Editor" "$ROOT/BloodshotFilms/UnityIntegration/Tests" -type f ! -name '*.meta' -print; printf '%s\n' "$ROOT/BloodshotFilms/UnityIntegration/package.json")
+meta_guids="$(find "$ROOT/BloodshotFilms/UnityIntegration" -name '*.meta' -type f -print0 | xargs -0 awk '/^guid: / {print $2}' | sort)"
+[[ "$(printf '%s\n' "$meta_guids" | uniq | wc -l)" == "$(printf '%s\n' "$meta_guids" | wc -l)" ]] || fail "duplicate Unity package meta guid"
 [[ -f "$ROOT/docs/CINEMATIC_PIPELINE.md" ]] || fail "missing docs/CINEMATIC_PIPELINE.md"
 [[ -f "$ROOT/docs/cinematic/UNITY_INTEGRATION.md" ]] || fail "missing docs/cinematic/UNITY_INTEGRATION.md"
 grep -q 'render_all.sh master' "$ROOT/docs/CINEMATIC_PIPELINE.md" || fail "pipeline doc lacks exact render commands"
