@@ -25,6 +25,9 @@ namespace StealEveryGem.Tests.PlayableCore
             Assert.AreEqual(5, GemCatalog.GetChamber(ChamberId.Vault).Layers.Count);
             Assert.AreEqual(5, GemCatalog.GetChamber(ChamberId.Strongroom).Layers.Count);
             Assert.AreEqual(5, GemCatalog.GetChamber(ChamberId.Hoard).Layers.Count);
+            Assert.AreEqual(3L, EconomyCatalog.GetTool(ToolId.BareHands).BurstGemCount);
+            Assert.AreEqual(9L, EconomyCatalog.GetTool(ToolId.Bucket).BurstGemCount);
+            Assert.AreEqual(48L, EconomyCatalog.GetTool(ToolId.Suitcase).BurstGemCount);
         }
 
         [Test]
@@ -43,37 +46,66 @@ namespace StealEveryGem.Tests.PlayableCore
         }
 
         [Test]
-        public void Simulation_HandsCollectExactlySevenGemsInOneSecond()
+        public void Simulation_HandsUseClickBurstsWithCooldown()
         {
             var simulation = new GameSimulation();
+            simulation.SetToolActive(true);
+            simulation.RunForSeconds(1);
+            Assert.AreEqual(0UL, simulation.Economy.BagTotal);
+
+            Assert.AreEqual(3UL, simulation.ExtractBurst());
+            Assert.AreEqual(0UL, simulation.ExtractBurst());
+            simulation.Tick(25);
+            Assert.AreEqual(0UL, simulation.ExtractBurst());
+            simulation.Tick(1);
+            Assert.AreEqual(3UL, simulation.ExtractBurst());
+            Assert.AreEqual(6UL, simulation.Economy.BagTotal);
+            Assert.AreEqual(999_994UL, simulation.Vault.Remaining(ChamberId.Vault));
+        }
+
+        [Test]
+        public void Simulation_BucketBurstAppliesHardnessWithoutLosingFractionalProgress()
+        {
+            var simulation = new GameSimulation();
+            EquipOnly(simulation, ToolId.Bucket, 2);
+
+            Assert.AreEqual(7UL, simulation.ExtractBurst());
+            simulation.Tick(25);
+            Assert.AreEqual(8UL, simulation.ExtractBurst());
+            Assert.AreEqual(15UL, simulation.Economy.BagTotal);
+        }
+
+        [Test]
+        public void Simulation_HoldToolsExtractContinuously()
+        {
+            var simulation = new GameSimulation();
+            EquipOnly(simulation, ToolId.GemVac, 2);
             simulation.SetToolActive(true);
 
             simulation.RunForSeconds(1);
 
-            Assert.AreEqual(7UL, simulation.Economy.BagTotal);
-            Assert.AreEqual(7UL, simulation.LifetimeExtractedGems);
-            Assert.AreEqual(999_993UL, simulation.Vault.Remaining(ChamberId.Vault));
+            Assert.AreEqual(88UL, simulation.Economy.BagTotal);
+            Assert.AreEqual(88UL, simulation.LifetimeExtractedGems);
         }
 
         [Test]
         public void Simulation_BagCapacityIsEnforcedExactly()
         {
             var simulation = new GameSimulation();
-            simulation.SetToolActive(true);
 
-            simulation.RunForSeconds(10);
+            UseHandBursts(simulation, 10);
 
             Assert.AreEqual(30UL, simulation.Economy.BagCapacity);
             Assert.AreEqual(30UL, simulation.Economy.BagTotal);
             Assert.AreEqual(999_970UL, simulation.Vault.Remaining(ChamberId.Vault));
+            Assert.AreEqual(0UL, simulation.ExtractBurst());
         }
 
         [Test]
         public void Fencing_ClearsBagAndPaysExactIntegerCents()
         {
             var simulation = new GameSimulation();
-            simulation.SetToolActive(true);
-            simulation.RunForSeconds(5);
+            UseHandBursts(simulation, 10);
 
             SaleReceipt receipt = simulation.FenceBag();
 
@@ -105,13 +137,8 @@ namespace StealEveryGem.Tests.PlayableCore
         public void Carats_AreAwardedOnGemThresholds()
         {
             var simulation = new GameSimulation();
-            bool[] ownership = Enumerable.Range(0, EconomyCatalog.ToolCount)
-                .Select(index => index == (int)ToolId.BareHands)
-                .ToArray();
-            simulation.Economy.RestoreProgress(2, ownership, ToolId.BareHands);
-            simulation.SetToolActive(true);
-
-            simulation.RunForSeconds(15);
+            EquipOnly(simulation, ToolId.BareHands, 2);
+            UseHandBursts(simulation, 35);
 
             Assert.AreEqual(105UL, simulation.LifetimeExtractedGems);
             Assert.AreEqual(1UL, simulation.LifetimeCaratsEarned);
@@ -138,10 +165,9 @@ namespace StealEveryGem.Tests.PlayableCore
         public void Conservation_RemainingPlusInventoryPlusFencedNeverChanges()
         {
             var simulation = new GameSimulation();
-            simulation.SetToolActive(true);
-            simulation.RunForSeconds(5);
+            UseHandBursts(simulation, 10);
             simulation.FenceBag();
-            simulation.RunForSeconds(3);
+            UseHandBursts(simulation, 7);
 
             ulong conserved = simulation.Vault.Remaining(ChamberId.Vault)
                 + simulation.Economy.BagTotal
@@ -158,8 +184,12 @@ namespace StealEveryGem.Tests.PlayableCore
             var simulation = new GameSimulation();
             simulation.Economy.RestoreWallet(420_000, 0);
             Assert.IsTrue(simulation.Economy.TryPurchaseTool(ToolId.Bucket));
-            simulation.SetToolActive(true);
-            simulation.RunForSeconds(2);
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.Greater(simulation.ExtractBurst(), 0UL);
+                simulation.Tick(25);
+            }
+
             simulation.FenceBag();
 
             string json = SaveGameSerializer.CaptureJson(simulation);
@@ -172,6 +202,23 @@ namespace StealEveryGem.Tests.PlayableCore
             Assert.AreEqual(simulation.LifetimeExtractedGems, restored.LifetimeExtractedGems);
             Assert.AreEqual(simulation.Vault.Remaining(ChamberId.Vault), restored.Vault.Remaining(ChamberId.Vault));
             Assert.AreEqual(simulation.Economy.FencedCounts[GemTypeId.Sapphire], restored.Economy.FencedCounts[GemTypeId.Sapphire]);
+        }
+
+        private static void UseHandBursts(GameSimulation simulation, int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                Assert.AreEqual(3UL, simulation.ExtractBurst());
+                simulation.Tick(26);
+            }
+        }
+
+        private static void EquipOnly(GameSimulation simulation, ToolId tool, int bagIndex)
+        {
+            bool[] ownership = Enumerable.Range(0, EconomyCatalog.ToolCount)
+                .Select(index => index == (int)tool)
+                .ToArray();
+            simulation.Economy.RestoreProgress(bagIndex, ownership, tool);
         }
     }
 }

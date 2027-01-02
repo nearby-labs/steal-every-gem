@@ -31,7 +31,9 @@ namespace StealEveryGem.PlayableCore
             long baseRateMicroGemsPerSecond,
             int power,
             ToolUseMode useMode,
-            ChamberId unlockChamber)
+            ChamberId unlockChamber,
+            long burstGemCount = 0,
+            float interactionSeconds = 0f)
         {
             Id = id;
             DisplayName = displayName;
@@ -40,6 +42,8 @@ namespace StealEveryGem.PlayableCore
             Power = power;
             UseMode = useMode;
             UnlockChamber = unlockChamber;
+            BurstGemCount = burstGemCount;
+            InteractionSeconds = interactionSeconds;
         }
 
         public ToolId Id { get; }
@@ -49,6 +53,8 @@ namespace StealEveryGem.PlayableCore
         public int Power { get; }
         public ToolUseMode UseMode { get; }
         public ChamberId UnlockChamber { get; }
+        public long BurstGemCount { get; }
+        public float InteractionSeconds { get; }
     }
 
     public sealed class BagDefinition
@@ -79,13 +85,13 @@ namespace StealEveryGem.PlayableCore
 
         private static readonly ToolDefinition[] ToolDefinitions =
         {
-            new ToolDefinition(ToolId.BareHands, "Bare Hands", 0, 7_000_000, 1, ToolUseMode.Click, ChamberId.Vault),
-            new ToolDefinition(ToolId.Bucket, "Bucket", Usd(4_200), 22_500_000, 2, ToolUseMode.Click, ChamberId.Vault),
-            new ToolDefinition(ToolId.Suitcase, "Suitcase", Usd(19_000), 69_000_000, 3, ToolUseMode.Click, ChamberId.Vault),
+            new ToolDefinition(ToolId.BareHands, "Bare Hands", 0, 7_000_000, 1, ToolUseMode.Click, ChamberId.Vault, 3, 0.43f),
+            new ToolDefinition(ToolId.Bucket, "Bucket", Usd(4_200), 22_500_000, 2, ToolUseMode.Click, ChamberId.Vault, 9, 0.40f),
+            new ToolDefinition(ToolId.Suitcase, "Suitcase", Usd(19_000), 69_000_000, 3, ToolUseMode.Click, ChamberId.Vault, 48, 0.80f),
             new ToolDefinition(ToolId.GemVac, "Gem Vac", Usd(190_000), 161_000_000, 4, ToolUseMode.Hold, ChamberId.Vault),
             new ToolDefinition(ToolId.BackpackVac, "Backpack Vac", Usd(1_000_000), 343_000_000, 5, ToolUseMode.Hold, ChamberId.Vault),
-            new ToolDefinition(ToolId.CargoNet, "Cargo Net", Usd(7_000_000), 800_000_000, 6, ToolUseMode.Click, ChamberId.Vault),
-            new ToolDefinition(ToolId.NetLauncher, "Net Launcher", Usd(160_000_000), 1_811_000_000, 7, ToolUseMode.Click, ChamberId.Strongroom),
+            new ToolDefinition(ToolId.CargoNet, "Cargo Net", Usd(7_000_000), 800_000_000, 6, ToolUseMode.Click, ChamberId.Vault, 3_500, 5.00f),
+            new ToolDefinition(ToolId.NetLauncher, "Net Launcher", Usd(160_000_000), 1_811_000_000, 7, ToolUseMode.Click, ChamberId.Strongroom, 9_055, 5.00f),
             new ToolDefinition(ToolId.TubeLance, "Tube Lance", Usd(680_000_000), 700_000_000, 8, ToolUseMode.Hold, ChamberId.Strongroom),
             new ToolDefinition(ToolId.LaserPointer, "Laser Pointer", Usd(1_900_000_000), 3_000_000_000, 10, ToolUseMode.Hold, ChamberId.Hoard),
         };

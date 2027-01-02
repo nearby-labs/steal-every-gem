@@ -553,14 +553,34 @@ namespace StealEveryGem.VerticalSlice
 
         private void AdvanceSimulation(float deltaTime)
         {
-            bool wantsDig = Mouse.current != null && Mouse.current.leftButton.isPressed && Cursor.lockState == CursorLockMode.Locked;
-            bool canDig = wantsDig && HasGemsAtDigTarget() && !_simulation.Economy.IsBagFull && !_simulation.Vault.IsExcavated(_simulation.CurrentChamber);
-            _digging = canDig;
-            _simulation.SetToolActive(canDig);
+            ToolDefinition equippedTool = EconomyCatalog.GetTool(_simulation.Economy.EquippedTool);
+            bool hasDigTarget = HasGemsAtDigTarget() && !_simulation.Economy.IsBagFull && !_simulation.Vault.IsExcavated(_simulation.CurrentChamber);
+            ulong extractedTotal = 0UL;
+            if (equippedTool.UseMode == ToolUseMode.Click)
+            {
+                bool clickPressed = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && Cursor.lockState == CursorLockMode.Locked;
+                _digging = false;
+                _simulation.SetToolActive(false);
+                if (clickPressed && hasDigTarget)
+                {
+                    ulong burstExtracted = _simulation.ExtractBurst();
+                    extractedTotal += burstExtracted;
+                    if (burstExtracted > 0UL)
+                    {
+                        _audio.PlayDig(0.82f + equippedTool.Power * 0.045f);
+                    }
+                }
+            }
+            else
+            {
+                bool wantsDig = Mouse.current != null && Mouse.current.leftButton.isPressed && Cursor.lockState == CursorLockMode.Locked;
+                bool canDig = wantsDig && hasDigTarget;
+                _digging = canDig;
+                _simulation.SetToolActive(canDig);
+            }
 
             const int maxCatchUpSteps = GameSimulation.FixedTicksPerSecond * 3;
             _simulationAccumulatorSeconds += Mathf.Min(deltaTime, 3f);
-            ulong extractedTotal = 0UL;
             int steps = 0;
             while (_simulationAccumulatorSeconds >= FixedStepSeconds && steps < maxCatchUpSteps)
             {
@@ -681,8 +701,14 @@ namespace StealEveryGem.VerticalSlice
             }
 
             SaleReceipt receipt = _simulation.FenceBag();
+            ulong fencedGemCount = 0UL;
+            foreach (SaleLine line in receipt.Lines)
+            {
+                fencedGemCount += line.Count;
+            }
+
             ShowStatus($"Fenced {FormatMoney(receipt.TotalCents)}", 3.2f);
-            _audio.PlayFence();
+            _audio.PlayFence(fencedGemCount);
             SaveGame(false);
             if (_simulation.IsHatchOpen(ChamberId.Vault))
             {
@@ -1080,11 +1106,24 @@ namespace StealEveryGem.VerticalSlice
             GUI.Label(new Rect(x, y, width, lineHeight), $"CARATS  {_simulation.CaratBalance:N0}   NEXT IN {_simulation.GemsUntilNextCarat:N0}", _hudStyle);
             y += lineHeight;
             ToolDefinition tool = EconomyCatalog.GetTool(_simulation.Economy.EquippedTool);
-            GUI.Label(new Rect(x, y, width, lineHeight), $"TOOL    {tool.DisplayName.ToUpperInvariant()}", _hudStyle);
+            string toolMode;
+            if (tool.UseMode == ToolUseMode.Click)
+            {
+                float cooldownSeconds = _simulation.MicrosecondsUntilNextBurstUse / (float)GameSimulation.MicrosecondsPerSecond;
+                toolMode = cooldownSeconds > 0.01f
+                    ? $"CLICK {tool.BurstGemCount:N0}/USE · {cooldownSeconds:0.0}s"
+                    : $"CLICK {tool.BurstGemCount:N0}/USE · READY";
+            }
+            else
+            {
+                toolMode = $"HOLD {tool.BaseRateMicroGemsPerSecond / GameSimulation.MicroGemsPerGem:N0}/S";
+            }
+
+            GUI.Label(new Rect(x, y, width, lineHeight), $"TOOL    {tool.DisplayName.ToUpperInvariant()}  ·  {toolMode}", _hudStyle);
 
             GUI.Label(
                 new Rect(Screen.width - 610f * scale, Screen.height - 88f * scale, 592f * scale, 42f * scale),
-                "WASD move · mouse look · hold LMB dig\nE interact · R buy bag · Q/] cycle tools · F5/F9 save/load",
+                "WASD move · mouse look · LMB use tool\nE interact · R buy bag · Q/] cycle tools · F5/F9 save/load",
                 _smallStyle);
         }
 
