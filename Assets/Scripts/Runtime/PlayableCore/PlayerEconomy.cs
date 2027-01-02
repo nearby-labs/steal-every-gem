@@ -41,8 +41,16 @@ namespace StealEveryGem.PlayableCore
         private readonly int[] gemValueBasisPoints = new int[GemCatalog.GemTypeCount];
         private int bagCapacityBasisPoints = 10_000;
 
+        private readonly FacetProgression facets;
+
         public PlayerEconomy()
+            : this(new FacetProgression())
         {
+        }
+
+        internal PlayerEconomy(FacetProgression facets)
+        {
+            this.facets = facets;
             BagCounts = new GemCountSet();
             FencedCounts = new GemCountSet();
             ownedTools[(int)ToolId.BareHands] = true;
@@ -67,11 +75,11 @@ namespace StealEveryGem.PlayableCore
             get
             {
                 ulong baseCapacity = EconomyCatalog.GetBag(BagIndex).Capacity;
-                return (ulong)(((decimal)baseCapacity * bagCapacityBasisPoints) / 10_000m);
+                return (ulong)(((decimal)baseCapacity * GetBagCapacityBasisPoints()) / 10_000m);
             }
         }
 
-        public ulong RemainingBagCapacity => BagCapacity - BagTotal;
+        public ulong RemainingBagCapacity => BagTotal >= BagCapacity ? 0UL : BagCapacity - BagTotal;
 
         public bool IsBagFull => BagTotal >= BagCapacity;
 
@@ -181,19 +189,27 @@ namespace StealEveryGem.PlayableCore
                 long subtotal = checked((long)count * unitPrice);
                 lines.Add(new SaleLine(type, count, unitPrice, subtotal));
                 totalCents = checked(totalCents + subtotal);
-                FencedCounts[type] += count;
+            }
+
+            long nextWalletCents = checked(WalletCents + totalCents);
+            long nextLifetimeFencedCents = checked(LifetimeFencedCents + totalCents);
+
+            for (int i = 0; i < lines.Count; i++)
+            {
+                SaleLine line = lines[i];
+                FencedCounts[line.Type] += line.Count;
             }
 
             BagCounts.Clear();
-            WalletCents = checked(WalletCents + totalCents);
-            LifetimeFencedCents = checked(LifetimeFencedCents + totalCents);
+            WalletCents = nextWalletCents;
+            LifetimeFencedCents = nextLifetimeFencedCents;
             return new SaleReceipt(lines, totalCents);
         }
 
         public long GetUnitPriceCents(GemTypeId type)
         {
             long basePrice = GemCatalog.Get(type).BaseValueCents;
-            return (long)(((decimal)basePrice * gemValueBasisPoints[(int)type]) / 10_000m);
+            return (long)(((decimal)basePrice * GetGemValueBasisPoints(type)) / 10_000m);
         }
 
         public void AddGemValueBasisPoints(GemTypeId type, int additiveBasisPoints)
@@ -209,12 +225,12 @@ namespace StealEveryGem.PlayableCore
 
         public int GetGemValueBasisPoints(GemTypeId type)
         {
-            return gemValueBasisPoints[(int)type];
+            return Math.Clamp(gemValueBasisPoints[(int)type] + facets.GemValueBonusBasisPoints(type), 0, 20_000);
         }
 
         public int GetBagCapacityBasisPoints()
         {
-            return bagCapacityBasisPoints;
+            return Math.Clamp(bagCapacityBasisPoints + facets.BagCapacityBonusBasisPoints, 10_000, 20_000);
         }
 
         public ulong FencedTotalForChamber(ChamberId chamber)

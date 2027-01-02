@@ -1,5 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
+using StealEveryGem.PlayableCore;
+using StealEveryGem.VerticalSlice;
 using StealEveryGem.World.SpikeGemRender;
 using StealEveryGem.World.SpikeVault;
 using UnityEngine;
@@ -108,10 +110,14 @@ namespace StealEveryGem.Tests.Vault
             }
         }
 
-        [Test]
-        public void GemPalette_KeepsHueAcrossDeepAndFireTones()
+        [TestCase(ChamberId.Vault)]
+        [TestCase(ChamberId.Strongroom)]
+        [TestCase(ChamberId.Hoard)]
+        public void GemPalette_KeepsHueAcrossDeepAndFireTonesInEveryChamber(ChamberId chamber)
         {
-            foreach (GemLayerVisual visual in GemLayerVisual.CreateFullDefaults())
+            GemLayerVisual[] visuals = VerticalSliceGameController.CreateGemLayerVisuals(chamber);
+            Assert.AreEqual(GemCatalog.GetChamber(chamber).Layers.Count, visuals.Length);
+            foreach (GemLayerVisual visual in visuals)
             {
                 Assert.Less(visual.DeepColor.maxColorComponent, visual.Color.maxColorComponent, visual.Id);
                 Assert.GreaterOrEqual(visual.FireColor.maxColorComponent, visual.Color.maxColorComponent, visual.Id);
