@@ -9,9 +9,18 @@ SELECTION="${2:-all}"
 
 fail() { echo "render_all: $*" >&2; exit 1; }
 case "$MODE" in
-  master|previs) ;;
-  *) fail "usage: $0 [master|previs] [all|<film-id>]" ;;
+  master|previs|preview) ;;
+  *) fail "usage: $0 [master|previs|preview] [all|<film-id>]" ;;
 esac
+
+if [[ "$MODE" == "preview" ]]; then
+  PREVIEW_SIZE="${BLOODSHOT_PREVIEW_SIZE:-960x540}"
+  PREVIEW_SPP="${BLOODSHOT_PREVIEW_SPP:-${BLOODSHOT_SPP:-12}}"
+  [[ "$PREVIEW_SIZE" =~ ^[0-9]+x[0-9]+$ ]] || fail "BLOODSHOT_PREVIEW_SIZE must be WIDTHxHEIGHT, got '$PREVIEW_SIZE'"
+  [[ "$PREVIEW_SPP" =~ ^[0-9]+$ ]] || fail "BLOODSHOT_PREVIEW_SPP must be an integer, got '$PREVIEW_SPP'"
+  PREVIEW_SLUG="$PREVIEW_SIZE-spp$PREVIEW_SPP"
+  export BLOODSHOT_SPP="$PREVIEW_SPP"
+fi
 
 "$ROOT/BloodshotFilms/tools/sync_to_bloodshot.sh" sync >/dev/null
 if [[ "$SELECTION" == "all" ]]; then
@@ -26,6 +35,9 @@ for id in "${films[@]}"; do
     rel="$(jq -r --arg id "$id" '.films[] | select(.id == $id) | .exports.mp4' "$MANIFEST")"
     out="$ROOT/Artifacts/Cinematics/$rel"
     preset=(--preset master --resume)
+  elif [[ "$MODE" == "preview" ]]; then
+    out="$ROOT/Artifacts/Cinematics/preview/$PREVIEW_SLUG/mp4/$id.mp4"
+    preset=(--preset master --size "$PREVIEW_SIZE" --scale 1 --resume)
   else
     out="$ROOT/Artifacts/Cinematics/previs/$id-previs.mp4"
     preset=(--previs)

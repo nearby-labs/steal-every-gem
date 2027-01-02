@@ -115,6 +115,16 @@ BLOODSHOT_DOCKER_GPU=1 ./BloodshotFilms/tools/render_all.sh master all
 # No-audio timing/layout previs.
 ./BloodshotFilms/tools/render_all.sh previs vacuum_stream
 
+# Preview-resolution gameplay cinematics: 60 fps master-preset picture/audio at
+# reduced pixel dimensions and sample count. These are integration unblockers,
+# not replacements for the full-resolution masters.
+BLOODSHOT_PREVIEW_SIZE=960x540 BLOODSHOT_PREVIEW_SPP=12 \
+  ./BloodshotFilms/tools/render_all.sh preview vault_reveal
+BLOODSHOT_PREVIEW_SIZE=960x540 BLOODSHOT_PREVIEW_SPP=12 \
+  ./BloodshotFilms/tools/transcode_unity.sh vault_reveal preview
+BLOODSHOT_PREVIEW_SIZE=960x540 BLOODSHOT_PREVIEW_SPP=12 \
+  ./BloodshotFilms/tools/qa_delivery.sh vault_reveal preview
+
 # Static geometry interchange at the documented approval frames.
 ./BloodshotFilms/tools/export_blockout_glbs.sh all
 
@@ -132,7 +142,7 @@ BLOODSHOT_DOCKER_GPU=1 ./BloodshotFilms/tools/render_all.sh master all
 ./BloodshotFilms/tools/qa_delivery.sh zero_count_title
 ```
 
-`render_all.sh` intentionally renders only on explicit invocation and writes logs beside the artifacts. Master renders pass Bloodshot `--resume`, staging frames atomically under `<out>.resume/` so interrupted long path-traced renders can continue without changing deterministic output settings. `transcode_unity.sh` uses FFmpeg `-bitexact` on input and output so a fixed master produces a byte-repeatable WebM in the same toolchain/container environment. Nothing under `Artifacts/` is committed.
+`render_all.sh` intentionally renders only on explicit invocation and writes logs beside the artifacts. Master and preview-master renders pass Bloodshot `--resume`, staging frames atomically under `<out>.resume/` so interrupted long path-traced renders can continue without changing deterministic output settings. Preview mode keeps the master preset's 60 fps rate, shutter, and audio while overriding only output dimensions, backing scale, and `BLOODSHOT_SPP`; it writes below `Artifacts/Cinematics/preview/<size>-spp<samples>/` so it cannot overwrite final masters. `transcode_unity.sh` uses FFmpeg `-bitexact` on input and output so a fixed master produces a byte-repeatable WebM in the same toolchain/container environment. Nothing under `Artifacts/` is committed.
 
 ## 7. Deterministic QA gate
 
@@ -141,7 +151,7 @@ Run all four layers before delivery.
 1. **Static/verifier:** `./BloodshotFilms/tools/verify_all.sh`; every film JSON must contain `"clean":true`.
 2. **Stills/contact:** `./BloodshotFilms/tools/render_stills.sh all`; inspect first/middle/last action frames and one detail crop. Do not render full shots until stills are approved.
 3. **Raw-frame repeat determinism:** `./BloodshotFilms/tools/check_frame_determinism.sh <film>` performs two same-container short renders with `--frame-hashes` and compares the captured hash sequences byte-for-byte. Same-environment equality is required; heterogeneous render-farm equality is a separate experiment.
-4. **Delivery QA:** `./BloodshotFilms/tools/qa_delivery.sh <film>` validates MP4/WebM codec, resolution, frame rate, duration, channel/sample-rate metadata with `ffprobe`, then runs Bloodshot WCAG/picture-health and audio QA on the contiguous master. QA only final deliverables, not arbitrary excerpts.
+4. **Delivery QA:** `./BloodshotFilms/tools/qa_delivery.sh <film> [master|preview]` validates MP4/WebM codec, resolution, frame rate, duration, channel/sample-rate metadata with `ffprobe`, then runs Bloodshot WCAG/picture-health and audio QA on the contiguous master. QA only final deliverables, not arbitrary excerpts.
 
 ## 8. Unity integration contract
 

@@ -27,8 +27,16 @@ if [[ "${BLOODSHOT_DOCKER_GPU:-0}" == "1" ]]; then
   gpu_args+=(--gpus all -e NVIDIA_VISIBLE_DEVICES=all -e NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics,video)
 fi
 
+trace_env_args=()
+for var in BLOODSHOT_TRACE BLOODSHOT_SPP BLOODSHOT_BOUNCES BLOODSHOT_ADAPTIVE_ERROR; do
+  if [[ -v $var ]]; then
+    trace_env_args+=(-e "$var=${!var}")
+  fi
+done
+
 docker run --rm \
   "${gpu_args[@]}" \
+  "${trace_env_args[@]}" \
   --user "$(id -u):$(id -g)" \
   -e HOME="$HOME_DIR" \
   -v "$HOME_DIR:$HOME_DIR" \
