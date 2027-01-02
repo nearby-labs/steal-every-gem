@@ -1,5 +1,6 @@
 #nullable enable
 
+using System.Globalization;
 using StealEveryGem.PlayableCore;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -140,9 +141,9 @@ namespace StealEveryGem.VerticalSlice
             _style ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, wordWrap = true };
             VerticalSliceGameController.DrawSolid(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0.008f, 0.014f, 0.024f, 0.97f));
 
-            Label(new Rect(40f, 18f, 500f, 36f), $"{simulation.CaratBalance:N0} CARATS TO SPEND", 24, Gold, TextAnchor.MiddleLeft);
+            Label(new Rect(40f, 18f, 500f, 36f), $"{VerticalSliceHudPresenter.FormatCount(simulation.CaratBalance)} CARATS TO SPEND", 24, Gold, TextAnchor.MiddleLeft);
             Label(new Rect(550f, 18f, 500f, 36f), $"FACETS  {simulation.Facets.CutCount} / {FacetCatalog.TotalFacetCount}", 24, Ink, TextAnchor.MiddleCenter);
-            Label(new Rect(1060f, 18f, 500f, 36f), $"NEXT CARAT IN {simulation.GemsUntilNextCarat:N0} GEMS", 20, Gold, TextAnchor.MiddleRight);
+            Label(new Rect(1060f, 18f, 500f, 36f), $"NEXT CARAT IN {VerticalSliceHudPresenter.FormatCount(simulation.GemsUntilNextCarat)} GEMS", 20, Gold, TextAnchor.MiddleRight);
 
             for (int i = 0; i < FacetCatalog.Boards.Count; i++)
             {
@@ -261,9 +262,11 @@ namespace StealEveryGem.VerticalSlice
             string sign = effect.Kind == FacetEffectKind.ToolRecharge ? "-" : "+";
             int current = simulation.Facets.CurrentBasisPoints(effect);
             string note = FacetLabels.IsSoldOut(simulation, effect) ? "  (all of these gems are already sold)" : string.Empty;
+            string currentPct = (current / 100m).ToString("0.##", CultureInfo.InvariantCulture);
+            string nextPct = ((current + effect.BasisPoints) / 100m).ToString("0.##", CultureInfo.InvariantCulture);
             return status == FacetStatus.Cut
-                ? $"{subject}: now {sign}{current / 100m:0.##}% in total{note}"
-                : $"{subject}: {sign}{current / 100m:0.##}%  →  {sign}{(current + effect.BasisPoints) / 100m:0.##}%{note}";
+                ? $"{subject}: now {sign}{currentPct}% in total{note}"
+                : $"{subject}: {sign}{currentPct}%  →  {sign}{nextPct}%{note}";
         }
 
         private void Label(Rect rect, string text, int size, Color color, TextAnchor anchor)

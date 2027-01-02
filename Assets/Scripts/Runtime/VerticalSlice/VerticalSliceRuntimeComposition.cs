@@ -7,6 +7,7 @@ using StealEveryGem.Core.Events;
 using StealEveryGem.Core.Services;
 using StealEveryGem.Data;
 using StealEveryGem.PlayableCore;
+using StealEveryGem.UI;
 using UnityEngine;
 using CoreSaleLine = StealEveryGem.Core.Contracts.SaleLine;
 using DataChamberId = StealEveryGem.Data.ChamberId;
@@ -19,10 +20,17 @@ namespace StealEveryGem.VerticalSlice
     public sealed class VerticalSliceServicesModule : IGameBootstrapModule
     {
         private readonly GameSimulation _simulation;
+        private readonly IVerticalSliceShellHost? _shellHost;
+        private readonly VerticalSliceUserSettingsStore? _settingsStore;
 
-        public VerticalSliceServicesModule(GameSimulation simulation)
+        public VerticalSliceServicesModule(
+            GameSimulation simulation,
+            IVerticalSliceShellHost? shellHost = null,
+            VerticalSliceUserSettingsStore? settingsStore = null)
         {
             _simulation = simulation ?? throw new ArgumentNullException(nameof(simulation));
+            _shellHost = shellHost;
+            _settingsStore = settingsStore;
         }
 
         public int Order => BootstrapOrders.Simulation;
@@ -51,6 +59,20 @@ namespace StealEveryGem.VerticalSlice
 
             var hudPresenter = new VerticalSliceHudPresenter();
             services.RegisterSingleton<VerticalSliceHudPresenter>(hudPresenter);
+
+            var uiSettings = new UiSettingsService();
+            services.RegisterSingleton<UiSettingsService>(uiSettings);
+            services.RegisterSingleton<IUiSettingsService>(uiSettings);
+
+            var menuState = new MenuStateService();
+            if (_shellHost != null)
+            {
+                var shell = new VerticalSliceGameShellController(_shellHost, menuState, uiSettings, _settingsStore);
+                services.RegisterSingleton<VerticalSliceGameShellController>(shell);
+                services.RegisterSingleton<IGameFlowUiGateway>(shell);
+            }
+
+            services.RegisterSingleton<MenuStateService>(menuState);
         }
     }
 
@@ -66,7 +88,9 @@ namespace StealEveryGem.VerticalSlice
         public VerticalSliceRuntimeComposition(
             GameSimulation simulation,
             ulong randomSeed = 0x51C3_0001UL,
-            bool includeFoundationCatalogs = true)
+            bool includeFoundationCatalogs = true,
+            IVerticalSliceShellHost? shellHost = null,
+            VerticalSliceUserSettingsStore? settingsStore = null)
         {
             _simulation = simulation ?? throw new ArgumentNullException(nameof(simulation));
             Runtime = new GameRuntime(new GameRuntimeOptions
@@ -82,7 +106,7 @@ namespace StealEveryGem.VerticalSlice
                 Runtime.RegisterModule(new FoundationDataModule());
             }
 
-            Runtime.RegisterModule(new VerticalSliceServicesModule(_simulation));
+            Runtime.RegisterModule(new VerticalSliceServicesModule(_simulation, shellHost, settingsStore));
             Runtime.Initialize();
             Runtime.Start();
 
@@ -91,6 +115,9 @@ namespace StealEveryGem.VerticalSlice
             AudioAdapter = Runtime.Services.Resolve<VerticalSliceAudioEventAdapter>();
             CameraAdapter = Runtime.Services.Resolve<VerticalSliceCameraFeelAdapter>();
             HudPresenter = Runtime.Services.Resolve<VerticalSliceHudPresenter>();
+            Settings = Runtime.Services.Resolve<UiSettingsService>();
+            Menus = Runtime.Services.Resolve<MenuStateService>();
+            Shell = Runtime.Services.TryResolve(out VerticalSliceGameShellController? resolvedShell) ? resolvedShell : null;
         }
 
         public GameRuntime Runtime { get; }
@@ -106,6 +133,12 @@ namespace StealEveryGem.VerticalSlice
         public VerticalSliceCameraFeelAdapter CameraAdapter { get; }
 
         public VerticalSliceHudPresenter HudPresenter { get; }
+
+        public UiSettingsService Settings { get; }
+
+        public MenuStateService Menus { get; }
+
+        public VerticalSliceGameShellController? Shell { get; }
 
         public void AttachSimulation(GameSimulation simulation)
         {

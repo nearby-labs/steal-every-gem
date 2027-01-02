@@ -55,6 +55,8 @@ namespace StealEveryGem.VerticalSlice
 
         public string LastImpulseId { get; private set; } = string.Empty;
 
+        public bool ReducedMotion { get; set; }
+
         public void AttachSink(IVerticalSliceCameraImpulseSink? sink)
         {
             _sink = sink;
@@ -79,7 +81,7 @@ namespace StealEveryGem.VerticalSlice
 
         private void HandleImpulseRequested(CameraImpulseRequestedEvent request)
         {
-            if (_sink == null || string.IsNullOrEmpty(request.ImpulseId))
+            if (ReducedMotion || _sink == null || string.IsNullOrEmpty(request.ImpulseId))
             {
                 return;
             }

@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Globalization;
 using StealEveryGem.Core.Bootstrap;
 using StealEveryGem.Core.Contracts;
 using StealEveryGem.Core.Events;
@@ -44,7 +45,7 @@ namespace StealEveryGem.VerticalSlice
 
     public sealed class VerticalSliceHudState
     {
-        public string HeaderText { get; set; } = "STEAL EVERY GEM  //  FIRST PLAYABLE";
+        public string HeaderText { get; set; } = "STEAL EVERY GEM";
         public string WalletText { get; set; } = string.Empty;
         public string BagText { get; set; } = string.Empty;
         public float BagFillRatio { get; set; }
@@ -53,7 +54,7 @@ namespace StealEveryGem.VerticalSlice
         public string CaratsText { get; set; } = string.Empty;
         public string ToolText { get; set; } = string.Empty;
         public string ControlsHintText { get; set; } =
-            "WASD move · mouse look · LMB use tool\nE interact · R buy bag · Q/] cycle tools · F5/F9 save/load";
+            "ESC Menu · E Use · R Bag · Q/] Tool · F5/F9 Save";
         public string PromptText { get; set; } = string.Empty;
         public bool CrosshairTargetValid { get; set; }
         public string StatusMessage { get; set; } = string.Empty;
@@ -137,12 +138,13 @@ namespace StealEveryGem.VerticalSlice
 
             return new VerticalSliceHudState
             {
+                HeaderText = $"STEAL EVERY GEM  ·  {chamber.DisplayName.ToUpperInvariant()}",
                 WalletText = $"MONEY   {FormatMoney(simulation.Economy.WalletCents)}",
-                BagText = $"BAG     {simulation.Economy.BagTotal:N0} / {simulation.Economy.BagCapacity:N0}",
+                BagText = $"BAG     {FormatCount(simulation.Economy.BagTotal)} / {FormatCount(simulation.Economy.BagCapacity)}",
                 BagFillRatio = bagFill,
                 IsBagFull = simulation.Economy.IsBagFull,
-                VaultText = $"{chamber.DisplayName.ToUpperInvariant()}   {remaining:N0} LEFT   ({excavated:N0} TAKEN)",
-                CaratsText = $"CARATS  {simulation.CaratBalance:N0}   NEXT IN {simulation.GemsUntilNextCarat:N0}",
+                VaultText = $"VAULT   {FormatCount(remaining)} LEFT  ({FormatCount(excavated)} TAKEN)",
+                CaratsText = $"CARATS  {FormatCount(simulation.CaratBalance)}  ·  NEXT IN {FormatCount(simulation.GemsUntilNextCarat)}",
                 ToolText = $"TOOL    {tool.DisplayName.ToUpperInvariant()}  ·  {toolMode}",
                 PromptText = prompt,
                 CrosshairTargetValid = context.DigTargetValid,
@@ -164,40 +166,46 @@ namespace StealEveryGem.VerticalSlice
             return -1;
         }
 
+        public static string FormatCount(ulong value)
+        {
+            return value.ToString("N0", CultureInfo.InvariantCulture);
+        }
+
         public static string FormatMoney(long cents)
         {
             decimal dollars = cents / 100m;
             decimal absolute = Math.Abs(dollars);
             if (absolute >= 1_000_000_000m)
             {
-                return $"${dollars / 1_000_000_000m:0.##}B";
+                return "$" + (dollars / 1_000_000_000m).ToString("0.##", CultureInfo.InvariantCulture) + "B";
             }
 
             if (absolute >= 1_000_000m)
             {
-                return $"${dollars / 1_000_000m:0.##}M";
+                return "$" + (dollars / 1_000_000m).ToString("0.##", CultureInfo.InvariantCulture) + "M";
             }
 
             if (absolute >= 10_000m)
             {
-                return $"${dollars / 1_000m:0.#}K";
+                return "$" + (dollars / 1_000m).ToString("0.#", CultureInfo.InvariantCulture) + "K";
             }
 
-            return $"${dollars:0.00}";
+            return "$" + dollars.ToString("0.00", CultureInfo.InvariantCulture);
         }
 
         private static string FormatToolMode(GameSimulation simulation, ToolDefinition tool)
         {
             decimal toolOutput = simulation.GetToolOutputMicroGems(tool.Id) / (decimal)GameSimulation.MicroGemsPerGem;
+            string outputText = toolOutput.ToString("#,0.##", CultureInfo.InvariantCulture);
             if (tool.UseMode == ToolUseMode.Click)
             {
                 float cooldownSeconds = simulation.MicrosecondsUntilNextBurstUse / (float)GameSimulation.MicrosecondsPerSecond;
                 return cooldownSeconds > 0.01f
-                    ? $"CLICK {toolOutput:#,0.##}/USE · {cooldownSeconds:0.0}s"
-                    : $"CLICK {toolOutput:#,0.##}/USE · READY";
+                    ? $"CLICK {outputText}/USE · {cooldownSeconds.ToString("0.0", CultureInfo.InvariantCulture)}s"
+                    : $"CLICK {outputText}/USE · READY";
             }
 
-            return $"HOLD {toolOutput:#,0.##}/S";
+            return $"HOLD {outputText}/S";
         }
 
         private static string BuildPrompt(GameSimulation simulation, ToolDefinition equippedTool, in VerticalSliceHudContext context)
@@ -205,7 +213,7 @@ namespace StealEveryGem.VerticalSlice
             if (context.NearFence)
             {
                 return simulation.Economy.BagTotal > 0
-                    ? $"E — FENCE {simulation.Economy.BagTotal:N0} GEMS"
+                    ? $"E — FENCE {FormatCount(simulation.Economy.BagTotal)} GEMS"
                     : "FENCE MACHINE — BRING GEMS";
             }
 
@@ -234,7 +242,7 @@ namespace StealEveryGem.VerticalSlice
 
             if (context.NearFacets)
             {
-                return $"E — OPEN FACETS BOARD ({simulation.CaratBalance:N0} CARATS)";
+                return $"E — OPEN FACETS BOARD ({FormatCount(simulation.CaratBalance)} CARATS)";
             }
 
             if (context.NearHatch)
@@ -250,7 +258,7 @@ namespace StealEveryGem.VerticalSlice
                     return $"E — USE ROPE: DESCEND INTO {nextChamber.DisplayName.ToUpperInvariant()}";
                 }
 
-                return $"DESCENT ROPE — HATCH SEALED, {UnfencedGemsInCurrentChamber(simulation):N0} GEMS REMAIN";
+                return $"DESCENT ROPE — HATCH SEALED, {FormatCount(UnfencedGemsInCurrentChamber(simulation))} GEMS REMAIN";
             }
 
             if (simulation.Economy.IsBagFull)

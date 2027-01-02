@@ -5,6 +5,7 @@ using System.IO;
 using System.Text.Json;
 using StealEveryGem.PlayableCore;
 using StealEveryGem.Player.Spike;
+using StealEveryGem.UI;
 using StealEveryGem.World.SpikeGemRender;
 using StealEveryGem.World.SpikeVault;
 using UnityEngine;
@@ -19,9 +20,10 @@ namespace StealEveryGem.VerticalSlice
     /// This is intentionally self-bootstrapping so the normal Bootstrap scene remains lightweight.
     /// </summary>
     [DefaultExecutionOrder(1000)]
-    public sealed class VerticalSliceGameController : MonoBehaviour
+    public sealed class VerticalSliceGameController : MonoBehaviour, IVerticalSliceShellHost
     {
         private const double FixedStepSeconds = 1.0 / GameSimulation.FixedTicksPerSecond;
+        private const float BaseMouseDegreesPerPixel = 0.11f;
 
         private static readonly Vector3 PlayerSpawnPosition = new Vector3(0f, 0.08f, 10.65f);
         private const float DescentInteractionRadius = 2.1f;
@@ -40,6 +42,8 @@ namespace StealEveryGem.VerticalSlice
 
         private GameSimulation _simulation = null!;
         private VerticalSliceRuntimeComposition _composition = null!;
+        private VerticalSliceGameShellController _shell = null!;
+        private readonly VerticalSliceShellView _shellView = new VerticalSliceShellView();
         private VerticalSliceToolUseBridge _toolUseBridge = null!;
         private VaultArchitectureGenerator _vaultGenerator = null!;
         private VerticalSliceVaultLayout _vaultLayout = VerticalSliceVaultLayoutAdapter.CreateDefault();
@@ -65,6 +69,9 @@ namespace StealEveryGem.VerticalSlice
         private float _nextResolutionEvaluationAt = 4f;
         private int _guiScreenWidth;
         private int _guiScreenHeight;
+        private float _hudUserScale = 1f;
+        private float _guiHudScale = 1f;
+        private bool _highContrastHud;
         private GUIStyle? _hudStyle;
         private GUIStyle? _smallStyle;
         private GUIStyle? _promptStyle;
@@ -95,7 +102,13 @@ namespace StealEveryGem.VerticalSlice
                 ApplySoftwareResolution();
             }
             _simulation = new GameSimulation();
-            _composition = new VerticalSliceRuntimeComposition(_simulation);
+            var settingsStore = new VerticalSliceUserSettingsStore(SettingsFilePath);
+            _composition = new VerticalSliceRuntimeComposition(
+                _simulation,
+                shellHost: this,
+                settingsStore: settingsStore);
+            _shell = _composition.Shell!;
+            _shell.UserSettingsApplied += ApplyUserSettings;
             _audio = gameObject.AddComponent<VerticalSliceAudio>();
             _composition.AudioAdapter.AttachSink(_audio);
             CreateVault();
@@ -103,27 +116,59 @@ namespace StealEveryGem.VerticalSlice
             CreateInteractionStations();
             CreatePlayer();
             CreateDigParticles();
-            if (!TryLoadGame(false))
+            _shell.LoadPersistedSettings(out _, out string settingsError);
+            if (!string.IsNullOrEmpty(settingsError))
             {
-                ShowStatus("The vault is open. Fill your pockets.", 4f);
+                Debug.LogWarning($"Vertical-slice settings load warning: {settingsError}");
             }
+
+            _shell.RefreshSaveStatus();
+            _player.InputEnabled = false;
         }
 
         private void Start()
         {
-            LockCursor();
+            UnlockCursor();
         }
 
         private void OnDestroy()
         {
+            if (_shell != null)
+            {
+                _shell.UserSettingsApplied -= ApplyUserSettings;
+            }
+
             _toolUseBridge?.Dispose();
             _composition?.Dispose();
         }
 
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus
+                && _shell != null
+                && _shell.IsGameplayActive
+                && !_facetsBoard.IsOpen
+                && _composition != null
+                && _composition.Settings.Current.AutoPauseOnFocusLoss)
+            {
+                _shell.Pause();
+            }
+        }
+
         private void Update()
         {
-            if (_player == null || _simulation == null || _composition == null)
+            if (_player == null || _simulation == null || _composition == null || _shell == null)
             {
+                return;
+            }
+
+            if (!_shell.IsGameplayActive)
+            {
+                _shellView.HandleInput(_shell, _softwareRenderer);
+                _simulation.SetToolActive(false);
+                _digging = false;
+                _composition.Tick(Time.unscaledDeltaTime);
+                UpdateAdaptiveSoftwareResolution(Time.unscaledDeltaTime);
                 return;
             }
 
@@ -135,6 +180,12 @@ namespace StealEveryGem.VerticalSlice
             else
             {
                 HandleCursorInput();
+                if (!_shell.IsGameplayActive)
+                {
+                    _composition.Tick(Time.unscaledDeltaTime);
+                    UpdateAdaptiveSoftwareResolution(Time.unscaledDeltaTime);
+                    return;
+                }
             }
 
             UpdateDigTarget();
@@ -300,7 +351,7 @@ namespace StealEveryGem.VerticalSlice
 
             _toolUseBridge = new VerticalSliceToolUseBridge(
                 _composition.Toolbelt,
-                () => Cursor.lockState == CursorLockMode.Locked && !_facetsBoard.IsOpen);
+                () => _shell != null && _shell.IsGameplayActive && Cursor.lockState == CursorLockMode.Locked && !_facetsBoard.IsOpen);
             _toolUseBridge.Bind(_player.ToolHotbar);
         }
 
@@ -550,9 +601,7 @@ namespace StealEveryGem.VerticalSlice
         {
             if (WasKeyPressed(Key.Escape))
             {
-                _cursorUnlockRequested = true;
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
+                _shell.Pause();
                 return;
             }
 
@@ -576,6 +625,12 @@ namespace StealEveryGem.VerticalSlice
         {
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
+        }
+
+        private static void UnlockCursor()
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
         }
 
         private void UpdateDigTarget()
@@ -817,7 +872,7 @@ namespace StealEveryGem.VerticalSlice
             if (!_simulation.IsHatchOpen(_simulation.CurrentChamber))
             {
                 ulong remaining = UnfencedGemsInCurrentChamber();
-                ShowStatus($"Hatch sealed — fence {remaining:N0} more {chamber.DisplayName} gems.", 3.2f);
+                ShowStatus($"Hatch sealed — fence {VerticalSliceHudPresenter.FormatCount(remaining)} more {chamber.DisplayName} gems.", 3.2f);
                 _composition.NotifyDenied();
                 return;
             }
@@ -840,7 +895,7 @@ namespace StealEveryGem.VerticalSlice
                 YawDegrees = 180f,
                 PitchDegrees = -5f
             });
-            ShowStatus($"Descended into {destination.DisplayName.ToUpperInvariant()} — {destination.TotalGems:N0} gems below. New FACETS board unlocked.", 5.5f);
+            ShowStatus($"Descended into {destination.DisplayName.ToUpperInvariant()} — {VerticalSliceHudPresenter.FormatCount(destination.TotalGems)} gems below. New FACETS board unlocked.", 5.5f);
             _composition.NotifyDescend(_simulation.CurrentChamber);
             SaveGame(false);
         }
@@ -979,15 +1034,119 @@ namespace StealEveryGem.VerticalSlice
                 return;
             }
 
-            ShowStatus($"{next.DisplayName} acquired — capacity {_simulation.Economy.BagCapacity:N0}.", 3f);
+            ShowStatus($"{next.DisplayName} acquired — capacity {VerticalSliceHudPresenter.FormatCount(_simulation.Economy.BagCapacity)}.", 3f);
             _composition.NotifyPurchase("bag:" + nextIndex, next.PriceCents);
             SaveGame(false);
         }
 
         private string SaveFilePath => Path.Combine(Application.persistentDataPath, "vertical_slice_save.json");
 
+        private string SettingsFilePath => Path.Combine(Application.persistentDataPath, VerticalSliceUserSettingsStore.DefaultFileName);
+
+        bool IVerticalSliceShellHost.HasValidSave(out VerticalSliceSaveSummary summary)
+        {
+            return VerticalSliceSaveProbe.TryInspectSaveFile(SaveFilePath, out summary);
+        }
+
+        bool IVerticalSliceShellHost.TryContinueSavedHeist(out string errorMessage)
+        {
+            if (TryLoadGame(true))
+            {
+                errorMessage = string.Empty;
+                return true;
+            }
+
+            errorMessage = "Saved heist could not be loaded.";
+            return false;
+        }
+
+        bool IVerticalSliceShellHost.TryStartNewHeist(out string errorMessage)
+        {
+            StartNewGame();
+            ShowStatus("The vault is open. Fill your pockets.", 4f);
+            errorMessage = string.Empty;
+            return true;
+        }
+
+        bool IVerticalSliceShellHost.TrySaveCurrentHeist(out string errorMessage)
+        {
+            return TrySaveGame(true, out errorMessage);
+        }
+
+        bool IVerticalSliceShellHost.TryQuitApplication(out string errorMessage)
+        {
+#if UNITY_EDITOR
+            errorMessage = "Quit is unavailable inside the Unity editor.";
+            return false;
+#else
+            errorMessage = string.Empty;
+            Application.Quit();
+            return true;
+#endif
+        }
+
+        void IVerticalSliceShellHost.OnGameplayPauseChanged(bool paused)
+        {
+            if (paused)
+            {
+                _toolUseBridge?.ResetUseState();
+                _simulation?.SetToolActive(false);
+                _digging = false;
+                if (_player != null)
+                {
+                    _player.InputEnabled = false;
+                }
+
+                _cursorUnlockRequested = true;
+                UnlockCursor();
+                return;
+            }
+
+            _cursorUnlockRequested = false;
+            if (_player != null)
+            {
+                _player.InputEnabled = !_facetsBoard.IsOpen;
+            }
+
+            if (_facetsBoard.IsOpen)
+            {
+                UnlockCursor();
+            }
+            else
+            {
+                LockCursor();
+            }
+        }
+
+        private void ApplyUserSettings(VerticalSliceUserSettingsData settings)
+        {
+            _hudUserScale = settings.HudScale;
+            _highContrastHud = settings.HighContrastHud;
+            if (_composition != null)
+            {
+                _composition.CameraAdapter.ReducedMotion = settings.ReducedMotion;
+            }
+
+            if (_player != null && _player.LookTuning != null)
+            {
+                _player.LookTuning.MouseDegreesPerPixel = BaseMouseDegreesPerPixel * settings.MouseSensitivity;
+                _player.LookTuning.InvertY = settings.InvertLookY;
+                _player.LookTuning.Sanitize();
+            }
+
+            QualitySettings.shadows = settings.QualityPreset == VerticalSliceQualityPreset.Low || _softwareRenderer
+                ? ShadowQuality.Disable
+                : ShadowQuality.All;
+        }
+
         private void SaveGame(bool announce)
         {
+            TrySaveGame(announce, out _);
+        }
+
+        private bool TrySaveGame(bool announce, out string errorMessage)
+        {
+            errorMessage = string.Empty;
             try
             {
                 string temporaryPath = SaveFilePath + ".tmp";
@@ -1000,14 +1159,19 @@ namespace StealEveryGem.VerticalSlice
                 {
                     ShowStatus("Heist progress saved.", 2.2f);
                 }
+
+                return true;
             }
             catch (Exception ex)
             {
+                errorMessage = ex.Message;
                 Debug.LogWarning($"Vertical-slice save failed: {ex.Message}");
                 if (announce)
                 {
                     ShowStatus("Save failed — see log.", 2.5f);
                 }
+
+                return false;
             }
         }
 
@@ -1222,6 +1386,16 @@ namespace StealEveryGem.VerticalSlice
                 return;
             }
 
+            if (_shell != null && !_shell.IsGameplayActive)
+            {
+                if (Event.current.type == EventType.Repaint)
+                {
+                    _shellView.Draw(_shell, _softwareRenderer);
+                }
+
+                return;
+            }
+
             if (_facetsBoard.IsOpen)
             {
                 if (Event.current.type == EventType.Repaint)
@@ -1247,71 +1421,88 @@ namespace StealEveryGem.VerticalSlice
             DrawCompletionOverlay();
         }
 
-        private static float GetUiScale()
+        private float GetUiScale()
         {
-            return Mathf.Clamp(Screen.height / 1080f, 0.78f, 1.25f);
+            float baseScale = Mathf.Clamp(Mathf.Min(Screen.width / 1280f, Screen.height / 720f), 0.56f, 1.30f);
+            return Mathf.Clamp(baseScale * _hudUserScale, 0.50f, 1.65f);
         }
 
         private void EnsureGuiStyles()
         {
-            if (_hudStyle != null && _guiScreenWidth == Screen.width && _guiScreenHeight == Screen.height)
+            if (_hudStyle != null
+                && _guiScreenWidth == Screen.width
+                && _guiScreenHeight == Screen.height
+                && Mathf.Approximately(_guiHudScale, _hudUserScale))
             {
                 return;
             }
 
             _guiScreenWidth = Screen.width;
             _guiScreenHeight = Screen.height;
+            _guiHudScale = _hudUserScale;
             float scale = GetUiScale();
             _hudStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = Mathf.RoundToInt(17f * scale),
-                normal = { textColor = new Color(0.91f, 0.96f, 1f) },
-                fontStyle = FontStyle.Bold
+                fontSize = Mathf.Max(11, Mathf.RoundToInt(15f * scale)),
+                normal = { textColor = new Color(0.94f, 0.97f, 1f) },
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                clipping = TextClipping.Overflow
             };
             _smallStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = Mathf.RoundToInt(12f * scale),
-                alignment = TextAnchor.LowerRight,
-                normal = { textColor = new Color(0.68f, 0.78f, 0.84f) }
+                fontSize = Mathf.Max(10, Mathf.RoundToInt(12f * scale)),
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(0.84f, 0.90f, 0.94f) },
+                fontStyle = FontStyle.Bold
             };
             _promptStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = Mathf.RoundToInt(17f * scale),
+                fontSize = Mathf.Max(12, Mathf.RoundToInt(16f * scale)),
                 alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = new Color(0.42f, 1f, 0.63f) },
+                normal = { textColor = new Color(0.46f, 1f, 0.68f) },
                 fontStyle = FontStyle.Bold,
                 wordWrap = true
             };
             _messageStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = Mathf.RoundToInt(19f * scale),
+                fontSize = Mathf.Max(12, Mathf.RoundToInt(17f * scale)),
                 alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = new Color(1f, 0.84f, 0.24f) },
+                normal = { textColor = new Color(1f, 0.86f, 0.30f) },
                 fontStyle = FontStyle.Bold,
                 wordWrap = true
             };
             _titleStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = Mathf.RoundToInt(13f * scale),
-                normal = { textColor = new Color(1f, 0.72f, 0.18f) },
-                fontStyle = FontStyle.Bold
+                fontSize = Mathf.Max(11, Mathf.RoundToInt(14f * scale)),
+                normal = { textColor = new Color(0.95f, 0.78f, 0.36f) },
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                clipping = TextClipping.Overflow
             };
         }
 
         private void DrawHud(VerticalSliceHudState state)
         {
             float scale = GetUiScale();
-            float x = 18f * scale;
-            float y = 16f * scale;
-            float width = 500f * scale;
-            float lineHeight = 23f * scale;
-            DrawPanel(new Rect(x - 8f * scale, y - 8f * scale, width, 154f * scale), new Color(0.005f, 0.008f, 0.012f, 0.72f));
-            GUI.Label(new Rect(x, y, width, 18f * scale), state.HeaderText, _titleStyle);
-            y += 22f * scale;
+            float pad = 10f * scale;
+            float x = 14f * scale;
+            float y = 12f * scale;
+            float width = Mathf.Min(Screen.width * 0.56f, 430f * scale);
+            float headerHeight = 22f * scale;
+            float lineHeight = 20f * scale;
+            float panelHeight = headerHeight + lineHeight * 5f + pad * 1.4f;
+            Color hudPanelColor = _highContrastHud
+                ? new Color(0f, 0f, 0f, 0.95f)
+                : new Color(0.015f, 0.025f, 0.036f, 0.84f);
+            DrawPanel(new Rect(x - pad * 0.6f, y - pad * 0.5f, width + pad * 1.2f, panelHeight), hudPanelColor);
+            GUI.Label(new Rect(x, y, width, headerHeight), state.HeaderText, _titleStyle);
+            y += headerHeight + 2f * scale;
             GUI.Label(new Rect(x, y, width, lineHeight), state.WalletText, _hudStyle);
             y += lineHeight;
-            GUI.Label(new Rect(x, y, width, lineHeight), state.BagText, _hudStyle);
-            DrawBar(new Rect(x + 295f * scale, y + 7f * scale, 120f * scale, 8f * scale), state.BagFillRatio, new Color(0.12f, 0.72f, 1f));
+            GUI.Label(new Rect(x, y, width * 0.65f, lineHeight), state.BagText, _hudStyle);
+            float barWidth = Mathf.Clamp(width * 0.30f, 68f * scale, 120f * scale);
+            DrawBar(new Rect(x + width - barWidth, y + lineHeight * 0.30f, barWidth, Mathf.Max(5f, 7f * scale)), state.BagFillRatio, new Color(0.16f, 0.76f, 1f));
             y += lineHeight;
             GUI.Label(new Rect(x, y, width, lineHeight), state.VaultText, _hudStyle);
             y += lineHeight;
@@ -1319,10 +1510,20 @@ namespace StealEveryGem.VerticalSlice
             y += lineHeight;
             GUI.Label(new Rect(x, y, width, lineHeight), state.ToolText, _hudStyle);
 
-            GUI.Label(
-                new Rect(Screen.width - 610f * scale, Screen.height - 88f * scale, 592f * scale, 42f * scale),
-                state.ControlsHintText,
-                _smallStyle);
+            // Top-right compact controls pill — clear of hands, red carpet, and bottom-right watermark.
+            float maxHintWidth = Screen.width - (x + width + pad * 2.2f);
+            if (maxHintWidth >= 140f)
+            {
+                string hintText = maxHintWidth >= 290f * scale ? state.ControlsHintText : "ESC Menu · E Use · F5 Save";
+                float hintWidth = Mathf.Min(maxHintWidth, 350f * scale);
+                float hintHeight = 26f * scale;
+                Rect hintRect = new Rect(Screen.width - hintWidth - 12f * scale, 10f * scale, hintWidth, hintHeight);
+                Color hintBg = _highContrastHud
+                    ? new Color(0f, 0f, 0f, 0.94f)
+                    : new Color(0.015f, 0.025f, 0.036f, 0.80f);
+                DrawPanel(hintRect, hintBg);
+                GUI.Label(hintRect, hintText, _smallStyle);
+            }
         }
 
         private void DrawCrosshair(VerticalSliceHudState state)
@@ -1338,10 +1539,14 @@ namespace StealEveryGem.VerticalSlice
         {
             string prompt = state.PromptText;
             float scale = GetUiScale();
-            float width = Mathf.Min(Screen.width - 80f * scale, 900f * scale);
-            float height = (prompt.IndexOf('\n') >= 0 ? 66f : 38f) * scale;
-            Rect rect = new Rect((Screen.width - width) * 0.5f, Screen.height * 0.82f, width, height);
-            DrawPanel(rect, new Color(0.002f, 0.005f, 0.006f, 0.62f));
+            float width = Mathf.Min(Screen.width * 0.72f, 580f * scale);
+            float height = (prompt.IndexOf('\n') >= 0 ? 56f : 34f) * scale;
+            // Positioned clear above the player hands and below the crosshair.
+            Rect rect = new Rect((Screen.width - width) * 0.5f, Screen.height * 0.71f, width, height);
+            Color promptPanelColor = _highContrastHud
+                ? new Color(0f, 0f, 0f, 0.94f)
+                : new Color(0.010f, 0.018f, 0.026f, 0.84f);
+            DrawPanel(rect, promptPanelColor);
             GUI.Label(rect, prompt, _promptStyle);
         }
 
@@ -1367,7 +1572,7 @@ namespace StealEveryGem.VerticalSlice
             long elapsedRemainderSeconds = elapsedSeconds % 60L;
             GUI.Label(
                 new Rect(rect.x + 40f * scale, rect.y + 82f * scale, rect.width - 80f * scale, 70f * scale),
-                $"{_simulation.LifetimeExtractedGems:N0} gems stolen  ·  {VerticalSliceHudPresenter.FormatMoney(_simulation.Economy.LifetimeFencedCents)} fenced  ·  {_simulation.Facets.CutCount}/{FacetCatalog.TotalFacetCount} facets cut  ·  {elapsedHours:00}:{elapsedMinutes:00}:{elapsedRemainderSeconds:00}",
+                $"{VerticalSliceHudPresenter.FormatCount(_simulation.LifetimeExtractedGems)} gems stolen  ·  {VerticalSliceHudPresenter.FormatMoney(_simulation.Economy.LifetimeFencedCents)} fenced  ·  {_simulation.Facets.CutCount}/{FacetCatalog.TotalFacetCount} facets cut  ·  {elapsedHours:00}:{elapsedMinutes:00}:{elapsedRemainderSeconds:00}",
                 _promptStyle);
             GUI.Label(
                 new Rect(rect.x + 40f * scale, rect.y + 140f * scale, rect.width - 80f * scale, 30f * scale),
