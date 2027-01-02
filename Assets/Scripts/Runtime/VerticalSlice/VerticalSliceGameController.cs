@@ -29,7 +29,8 @@ namespace StealEveryGem.VerticalSlice
         private static readonly Vector3 FencePosition = new Vector3(4.8f, 0.08f, 8.9f);
         private static readonly Vector3 MarketPosition = new Vector3(14.15f, 0.08f, 3.8f);
         private static readonly Vector3 FacetsPosition = new Vector3(-14.15f, 0.08f, -2.8f);
-        private static readonly Vector3 HatchPosition = new Vector3(1.3f, 0.08f, 0.15f);
+        private const float DescentInteractionRadius = 2.1f;
+        private static readonly Vector3 DescentRopePosition = new Vector3(9.35f, 0.08f, -1.6f);
         private static readonly string[] HotbarIds =
         {
             SpikeToolIds.Hands,
@@ -719,7 +720,7 @@ namespace StealEveryGem.VerticalSlice
             bool bagPurchasePressed = WasKeyPressed(Key.R);
             bool nearFence = IsNear(FencePosition, 2.35f);
             bool nearMarket = IsNear(MarketPosition + new Vector3(-1.1f, 0f, 0f), 3.4f);
-            bool nearHatch = IsNear(HatchPosition, 1.85f);
+            bool nearHatch = IsNear(DescentRopePosition, DescentInteractionRadius);
 
             if (nearHatch && interactPressed)
             {
@@ -1367,7 +1368,7 @@ namespace StealEveryGem.VerticalSlice
             {
                 prompt = $"E — OPEN FACETS BOARD ({_simulation.CaratBalance:N0} CARATS)";
             }
-            else if (IsNear(HatchPosition, 1.85f))
+            else if (IsNear(DescentRopePosition, DescentInteractionRadius))
             {
                 if (_simulation.CurrentChamber == ChamberId.Hoard)
                 {
@@ -1375,11 +1376,11 @@ namespace StealEveryGem.VerticalSlice
                 }
                 else if (_simulation.IsHatchOpen(_simulation.CurrentChamber))
                 {
-                    prompt = $"E — DESCEND INTO {GemCatalog.GetChamber((ChamberId)((int)_simulation.CurrentChamber + 1)).DisplayName.ToUpperInvariant()}";
+                    prompt = $"E — USE ROPE: DESCEND INTO {GemCatalog.GetChamber((ChamberId)((int)_simulation.CurrentChamber + 1)).DisplayName.ToUpperInvariant()}";
                 }
                 else
                 {
-                    prompt = $"HATCH SEALED — {_simulation.Vault.Remaining(_simulation.CurrentChamber):N0} GEMS REMAIN";
+                    prompt = $"DESCENT ROPE — HATCH SEALED, {_simulation.Vault.Remaining(_simulation.CurrentChamber):N0} GEMS REMAIN";
                 }
             }
             else if (_simulation.Economy.IsBagFull)
