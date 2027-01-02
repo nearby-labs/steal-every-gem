@@ -13,7 +13,11 @@ namespace StealEveryGem.Tests.PlayableCore
             Assert.AreEqual(15, GemCatalog.All.Count);
             Assert.AreEqual(3, GemCatalog.AllChambers.Count);
             Assert.AreEqual(9, EconomyCatalog.Tools.Count);
-            Assert.AreEqual(44, EconomyCatalog.Bags.Count);
+            Assert.AreEqual(45, EconomyCatalog.Bags.Count);
+            Assert.AreEqual(80UL, EconomyCatalog.GetBag(1).Capacity);
+            Assert.AreEqual(150_000L, EconomyCatalog.GetBag(1).PriceCents);
+            Assert.AreEqual(6_220_000UL, EconomyCatalog.GetBag(44).Capacity);
+            Assert.AreEqual(11_200_000_000_000L, EconomyCatalog.GetBag(44).PriceCents);
             Assert.AreEqual(1_000_000UL, GemCatalog.GetChamber(ChamberId.Vault).TotalGems);
             Assert.AreEqual(10_000_000UL, GemCatalog.GetChamber(ChamberId.Strongroom).TotalGems);
             Assert.AreEqual(100_000_000UL, GemCatalog.GetChamber(ChamberId.Hoard).TotalGems);

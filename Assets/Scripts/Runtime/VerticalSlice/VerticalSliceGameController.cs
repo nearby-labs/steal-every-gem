@@ -1,0 +1,1110 @@
+#nullable enable
+
+using System;
+using System.IO;
+using System.Text.Json;
+using StealEveryGem.PlayableCore;
+using StealEveryGem.Player.Spike;
+using StealEveryGem.World.SpikeGemRender;
+using StealEveryGem.World.SpikeVault;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using PlayableToolId = StealEveryGem.PlayableCore.ToolId;
+
+namespace StealEveryGem.VerticalSlice
+{
+    /// <summary>
+    /// First playable end-to-end slice: first-person movement, visual excavation, exact core ledger,
+    /// bag pressure, fencing, sequential upgrades, and persistent target-scale economy numbers.
+    /// This is intentionally self-bootstrapping so the normal Bootstrap scene remains lightweight.
+    /// </summary>
+    [DefaultExecutionOrder(1000)]
+    public sealed class VerticalSliceGameController : MonoBehaviour
+    {
+        private const float PitHalfWidth = 8.6f;
+        private const float PitHalfDepth = 5.5f;
+        private const double FixedStepSeconds = 1.0 / GameSimulation.FixedTicksPerSecond;
+
+        private static readonly Vector3 PlayerSpawnPosition = new Vector3(0f, 0.08f, 10.65f);
+        private static readonly Vector3 FencePosition = new Vector3(4.8f, 0.08f, 8.9f);
+        private static readonly Vector3 MarketPosition = new Vector3(14.15f, 0.08f, 3.8f);
+        private static readonly Vector3 FacetsPosition = new Vector3(-14.15f, 0.08f, -2.8f);
+        private static readonly string[] HotbarIds =
+        {
+            SpikeToolIds.Hands,
+            SpikeToolIds.Bucket,
+            SpikeToolIds.Suitcase,
+            SpikeToolIds.GemVac,
+            SpikeToolIds.BackpackVac,
+            SpikeToolIds.CargoNet,
+            SpikeToolIds.NetLauncher,
+            SpikeToolIds.TubeLance,
+            SpikeToolIds.LaserPointer
+        };
+
+        private GameSimulation _simulation = null!;
+        private SpikePlayerController _player = null!;
+        private Camera _playerCamera = null!;
+        private SpikeGemRenderController _gemRenderer = null!;
+        private VerticalSliceAudio _audio = null!;
+        private ParticleSystem _digParticles = null!;
+
+        private Vector3 _digTarget;
+        private bool _digTargetValid;
+        private bool _digging;
+        private bool _wasBagFull;
+        private double _simulationAccumulatorSeconds;
+        private float _digSoundCountdown;
+        private float _statusMessageExpiresAt = -1f;
+        private string _statusMessage = string.Empty;
+        private bool _cursorUnlockRequested;
+        private bool _softwareRenderer;
+        private int _guiScreenWidth;
+        private int _guiScreenHeight;
+        private GUIStyle? _hudStyle;
+        private GUIStyle? _smallStyle;
+        private GUIStyle? _promptStyle;
+        private GUIStyle? _messageStyle;
+        private GUIStyle? _titleStyle;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void BootstrapAfterSceneLoad()
+        {
+            if (FindFirstObjectByType<VerticalSliceGameController>() != null)
+            {
+                return;
+            }
+
+            var host = new GameObject("VerticalSliceGameController");
+            host.AddComponent<VerticalSliceGameController>();
+        }
+
+        private void Awake()
+        {
+            _softwareRenderer = SystemInfo.graphicsDeviceName.IndexOf("llvmpipe", StringComparison.OrdinalIgnoreCase) >= 0
+                || SystemInfo.graphicsDeviceName.IndexOf("softpipe", StringComparison.OrdinalIgnoreCase) >= 0;
+            Application.targetFrameRate = _softwareRenderer ? 60 : 144;
+            QualitySettings.vSyncCount = 0;
+            QualitySettings.shadows = _softwareRenderer ? ShadowQuality.Disable : ShadowQuality.All;
+            if (_softwareRenderer && Screen.width > 960)
+            {
+                Screen.SetResolution(960, 720, FullScreenMode.FullScreenWindow);
+            }
+            _simulation = new GameSimulation();
+            _audio = gameObject.AddComponent<VerticalSliceAudio>();
+            CreateVault();
+            CreateGemField();
+            CreateInteractionStations();
+            CreatePlayer();
+            CreateDigParticles();
+            if (!TryLoadGame(false))
+            {
+                ShowStatus("The vault is open. Fill your pockets.", 4f);
+            }
+        }
+
+        private void Start()
+        {
+            LockCursor();
+        }
+
+        private void Update()
+        {
+            if (_player == null || _simulation == null)
+            {
+                return;
+            }
+
+            HandleCursorInput();
+            SyncEconomyToolSelection();
+            UpdateDigTarget();
+            AdvanceSimulation(Time.deltaTime);
+            HandleContextActions();
+            UpdateDigAudio(Time.deltaTime);
+        }
+
+        private void CreateVault()
+        {
+            var vault = new GameObject("PlayableVaultArchitecture");
+            vault.transform.position = Vector3.zero;
+            vault.AddComponent<VaultArchitectureGenerator>();
+        }
+
+        private void CreateGemField()
+        {
+            GemDensityFieldSettings density = GemDensityFieldSettings.CreateVaultSpike();
+            density.ChunksX = 4;
+            density.ChunksZ = 3;
+            density.CellsPerChunk = 8;
+            density.ChunkSize = 3.6f;
+            density.ChamberRadius = 5.65f;
+            density.ChamberRadiusXScale = 1.42f;
+            density.ChamberRadiusZScale = 0.92f;
+            density.LayerCount = 5;
+            density.TotalVirtualGems = 1_000_000L;
+            density.SurfaceAmplitude = 0.55f;
+            density.ExcavationDepthScale = 1.65f;
+            density.LayerDepthStride = GemDensityMath.DefaultLayerDepthStride;
+
+            GemVisualPlanSettings visualPlan = GemVisualPlanSettings.CreateDefault();
+            visualPlan.MaxInstancesPerChunk = _softwareRenderer ? 144 : 256;
+            visualPlan.SurfaceLift = 0.045f;
+
+            var gems = new GameObject("VaultGemDensitySurface");
+            gems.SetActive(false);
+            gems.transform.position = Vector3.zero;
+            _gemRenderer = gems.AddComponent<SpikeGemRenderController>();
+            _gemRenderer.Configure(density, visualPlan, GemLayerVisual.CreateVaultDefaults());
+            gems.SetActive(true);
+        }
+
+        private void CreatePlayer()
+        {
+            DisableOriginalCameras();
+            _player = SpikePlayerRigFactory.CreateRig(PlayerSpawnPosition, Quaternion.LookRotation(Vector3.back), "PlayableFirstPersonRig");
+            _player.SetLook(180f, -5f);
+            _playerCamera = _player.GetComponentInChildren<Camera>(true);
+            if (_playerCamera != null)
+            {
+                _playerCamera.clearFlags = CameraClearFlags.Skybox;
+                _playerCamera.backgroundColor = new Color(0.018f, 0.025f, 0.034f);
+                _playerCamera.nearClipPlane = 0.08f;
+                _playerCamera.farClipPlane = 120f;
+                if (_playerCamera.GetComponent<AudioListener>() == null)
+                {
+                    _playerCamera.gameObject.AddComponent<AudioListener>();
+                }
+            }
+        }
+
+        private static void DisableOriginalCameras()
+        {
+            Camera[] cameras = FindObjectsByType<Camera>(FindObjectsSortMode.None);
+            for (int i = 0; i < cameras.Length; i++)
+            {
+                cameras[i].gameObject.SetActive(false);
+            }
+
+            AudioListener[] listeners = FindObjectsByType<AudioListener>(FindObjectsSortMode.None);
+            for (int i = 0; i < listeners.Length; i++)
+            {
+                listeners[i].enabled = false;
+            }
+        }
+
+        private void CreateInteractionStations()
+        {
+            Material blackMetal = CreateLitMaterial("SliceBlackMetal", new Color(0.045f, 0.055f, 0.072f), 0.58f, 0.5f, 0.32f);
+            Material brass = CreateLitMaterial("SliceBrass", new Color(0.72f, 0.42f, 0.09f), 0.86f, 0.48f);
+            Material glassGreen = CreateLitMaterial("SliceGlassGreen", new Color(0.02f, 0.72f, 0.28f), 0.12f, 0.86f, 1.35f);
+            Material glassRed = CreateLitMaterial("SliceGlassRed", new Color(0.72f, 0.015f, 0.025f), 0.05f, 0.82f, 1.1f);
+            Material velvet = CreateLitMaterial("SliceVelvet", new Color(0.16f, 0.006f, 0.018f), 0.0f, 0.18f);
+            Material signBacking = CreateLitMaterial("SliceSignBacking", new Color(0.006f, 0.008f, 0.012f), 0.1f, 0.24f, 0.018f);
+
+            GameObject fence = CreatePrimitive(PrimitiveType.Cube, "FenceMachineBody", FencePosition + new Vector3(0f, 0.72f, 0f), new Vector3(2.35f, 1.42f, 1.18f), blackMetal, true);
+            fence.transform.rotation = Quaternion.Euler(0f, -8f, 0f);
+            CreatePrimitive(PrimitiveType.Cube, "FenceMachinePanel", FencePosition + new Vector3(-0.15f, 1.10f, -0.62f), new Vector3(1.22f, 0.42f, 0.055f), glassGreen, false).transform.rotation = Quaternion.Euler(-8f, -8f, 0f);
+            GameObject pipe = CreatePrimitive(PrimitiveType.Cylinder, "FenceIntakeTube", FencePosition + new Vector3(0.72f, 1.78f, 0.1f), new Vector3(0.42f, 0.9f, 0.42f), brass, true);
+            pipe.transform.rotation = Quaternion.Euler(18f, 0f, 0f);
+            Vector3 fenceLabelPosition = FencePosition + new Vector3(0f, 2.25f, 0f);
+            Quaternion fenceLabelRotation = Quaternion.Euler(12f, 0f, 0f);
+            CreateLabelBacking("FenceLabelBacking", fenceLabelPosition, fenceLabelRotation, new Vector2(3.55f, 0.72f), signBacking);
+            CreateWorldLabel("FenceLabel", "FENCE GEMS", fenceLabelPosition, 0.22f, new Color(0.25f, 1f, 0.48f), fenceLabelRotation);
+            CreateStationLight("FenceStationLight", FencePosition + new Vector3(0f, 2.05f, 0.25f), new Color(0.18f, 1f, 0.42f), 2.4f, 5.2f);
+
+            CreatePrimitive(PrimitiveType.Cube, "BlackMarketCounter", MarketPosition + new Vector3(-0.7f, 0.55f, 0f), new Vector3(1.1f, 1.1f, 4.8f), blackMetal, true);
+            for (int row = 0; row < 2; row++)
+            {
+                for (int column = 0; column < 4; column++)
+                {
+                    Vector3 slot = MarketPosition + new Vector3(-0.92f, 1.35f + row * 0.78f, -1.55f + column * 1.02f);
+                    GameObject frame = CreatePrimitive(PrimitiveType.Cube, "BlackMarketDisplay", slot, new Vector3(0.12f, 0.52f, 0.75f), brass, false);
+                    frame.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
+                    CreatePrimitive(PrimitiveType.Cube, "BlackMarketGlass", slot + new Vector3(-0.065f, 0f, 0f), new Vector3(0.055f, 0.39f, 0.58f), row == 0 ? glassRed : glassGreen, false).transform.rotation = Quaternion.Euler(0f, -90f, 0f);
+                }
+            }
+
+            Vector3 marketLabelPosition = MarketPosition + new Vector3(-1.0f, 2.75f, 0f);
+            Quaternion marketLabelRotation = Quaternion.Euler(0f, 90f, 0f);
+            CreateLabelBacking("BlackMarketLabelBacking", marketLabelPosition, marketLabelRotation, new Vector2(3.65f, 0.66f), signBacking);
+            CreateWorldLabel("BlackMarketLabel", "BLACK MARKET", marketLabelPosition, 0.18f, new Color(1f, 0.16f, 0.22f), marketLabelRotation);
+            CreateStationLight("BlackMarketStationLight", MarketPosition + new Vector3(-1.0f, 2.3f, 0f), new Color(1f, 0.06f, 0.1f), 2.5f, 6.0f);
+
+            CreatePrimitive(PrimitiveType.Cube, "FacetsTable", FacetsPosition + new Vector3(0.85f, 0.48f, 0f), new Vector3(1.15f, 0.96f, 4.3f), velvet, true);
+            for (int board = 0; board < 3; board++)
+            {
+                Vector3 lampPosition = FacetsPosition + new Vector3(0.25f, 1.28f, -1.35f + board * 1.35f);
+                CreatePrimitive(PrimitiveType.Cube, "FacetsLightboard", lampPosition, new Vector3(0.10f, 0.88f, 1.05f), board == 0 ? glassGreen : blackMetal, false).transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+            }
+
+            Vector3 facetsLabelPosition = FacetsPosition + new Vector3(0.55f, 2.2f, 0f);
+            Quaternion facetsLabelRotation = Quaternion.Euler(0f, -90f, 0f);
+            CreateLabelBacking("FacetsLabelBacking", facetsLabelPosition, facetsLabelRotation, new Vector2(2.1f, 0.66f), signBacking);
+            CreateWorldLabel("FacetsLabel", "FACETS", facetsLabelPosition, 0.19f, new Color(0.25f, 0.85f, 1f), facetsLabelRotation);
+            CreateStationLight("FacetsStationLight", FacetsPosition + new Vector3(0.7f, 2.1f, 0f), new Color(0.18f, 0.72f, 1f), 2.2f, 5.5f);
+        }
+
+        private static void CreateStationLight(string name, Vector3 position, Color color, float intensity, float range)
+        {
+            var lightObject = new GameObject(name);
+            lightObject.transform.position = position;
+            Light light = lightObject.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = color;
+            light.intensity = intensity;
+            light.range = range;
+            light.shadows = LightShadows.None;
+        }
+
+        private static GameObject CreatePrimitive(PrimitiveType type, string name, Vector3 position, Vector3 scale, Material material, bool keepCollider)
+        {
+            GameObject primitive = GameObject.CreatePrimitive(type);
+            primitive.name = name;
+            primitive.transform.position = position;
+            primitive.transform.localScale = scale;
+            Renderer renderer = primitive.GetComponent<Renderer>();
+            renderer.sharedMaterial = material;
+            if (!keepCollider)
+            {
+                Collider collider = primitive.GetComponent<Collider>();
+                if (collider != null)
+                {
+                    Destroy(collider);
+                }
+            }
+
+            return primitive;
+        }
+
+        private static Material CreateLitMaterial(string name, Color color, float metallic, float smoothness, float emission = 0f)
+        {
+            Shader shader = Shader.Find("StealEveryGem/ProceduralSimpleLit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+
+            if (shader == null)
+            {
+                shader = Shader.Find("Standard");
+            }
+
+            var material = new Material(shader)
+            {
+                name = name,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            if (material.HasProperty("_BaseColor"))
+            {
+                material.SetColor("_BaseColor", color);
+            }
+
+            if (material.HasProperty("_Color"))
+            {
+                material.SetColor("_Color", color);
+            }
+
+            if (material.HasProperty("_Metallic"))
+            {
+                material.SetFloat("_Metallic", metallic);
+            }
+
+            if (material.HasProperty("_Smoothness"))
+            {
+                material.SetFloat("_Smoothness", smoothness);
+            }
+
+            if (emission > 0f && material.HasProperty("_EmissionColor"))
+            {
+                material.EnableKeyword("_EMISSION");
+                material.SetColor("_EmissionColor", color * emission);
+            }
+
+            return material;
+        }
+
+        private static void CreateLabelBacking(string name, Vector3 labelPosition, Quaternion rotation, Vector2 size, Material material)
+        {
+            Vector3 backingPosition = labelPosition + rotation * new Vector3(0f, 0f, 0.045f);
+            GameObject backing = CreatePrimitive(PrimitiveType.Cube, name, backingPosition, new Vector3(size.x, size.y, 0.045f), material, false);
+            backing.transform.rotation = rotation;
+        }
+
+        private static void CreateWorldLabel(string name, string text, Vector3 position, float characterSize, Color color, Quaternion rotation)
+        {
+            var label = new GameObject(name);
+            label.transform.position = position;
+            label.transform.rotation = rotation;
+            var mesh = label.AddComponent<TextMesh>();
+            mesh.text = text;
+            mesh.anchor = TextAnchor.MiddleCenter;
+            mesh.alignment = TextAlignment.Center;
+            mesh.characterSize = characterSize;
+            mesh.fontSize = 64;
+            mesh.color = color;
+        }
+
+        private void CreateDigParticles()
+        {
+            var particlesObject = new GameObject("DigGemBurstParticles");
+            _digParticles = particlesObject.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = _digParticles.main;
+            main.duration = 0.5f;
+            main.loop = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.15f, 1.65f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.6f, 2.8f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.075f, 0.12f);
+            main.gravityModifier = 0.32f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(1f, 0.72f, 0.08f),
+                new Color(1f, 0.04f, 0.08f));
+            main.maxParticles = 400;
+            main.playOnAwake = false;
+
+            ParticleSystem.EmissionModule emission = _digParticles.emission;
+            emission.enabled = false;
+            ParticleSystem.ShapeModule shape = _digParticles.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 28f;
+            shape.radius = 0.25f;
+            ParticleSystem.VelocityOverLifetimeModule velocity = _digParticles.velocityOverLifetime;
+            velocity.enabled = true;
+            velocity.space = ParticleSystemSimulationSpace.World;
+            velocity.y = new ParticleSystem.MinMaxCurve(1.3f);
+            ParticleSystem.SizeOverLifetimeModule size = _digParticles.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.15f));
+
+            ParticleSystemRenderer particleRenderer = _digParticles.GetComponent<ParticleSystemRenderer>();
+            particleRenderer.sharedMaterial = CreateParticleMaterial();
+        }
+
+        private static Material CreateParticleMaterial()
+        {
+            Shader shader = Shader.Find("StealEveryGem/ProceduralParticleUnlit");
+            if (shader == null)
+            {
+                shader = Shader.Find("StealEveryGem/ProceduralSimpleLit");
+            }
+
+            var material = new Material(shader)
+            {
+                name = "DigGemBurstParticles_Runtime",
+                hideFlags = HideFlags.HideAndDontSave,
+                enableInstancing = false
+            };
+            if (material.HasProperty("_BaseColor"))
+            {
+                material.SetColor("_BaseColor", Color.white);
+            }
+
+            return material;
+        }
+
+        private void HandleCursorInput()
+        {
+            if (WasKeyPressed(Key.Escape))
+            {
+                _cursorUnlockRequested = true;
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                return;
+            }
+
+            if (Cursor.lockState == CursorLockMode.Locked)
+            {
+                return;
+            }
+
+            if (WasMousePressed())
+            {
+                _cursorUnlockRequested = false;
+            }
+
+            if (!_cursorUnlockRequested)
+            {
+                LockCursor();
+            }
+        }
+
+        private static void LockCursor()
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+
+        private void UpdateDigTarget()
+        {
+            _digTargetValid = false;
+            if (_playerCamera == null)
+            {
+                return;
+            }
+
+            Ray ray = _playerCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            float planeY = 0.03f;
+            if (Mathf.Abs(ray.direction.y) < 0.01f)
+            {
+                return;
+            }
+
+            float distance = (planeY - ray.origin.y) / ray.direction.y;
+            if (distance <= 0f || distance > 8.5f)
+            {
+                return;
+            }
+
+            Vector3 hit = ray.GetPoint(distance);
+            float normalizedPit = (hit.x * hit.x) / (PitHalfWidth * PitHalfWidth) + (hit.z * hit.z) / (PitHalfDepth * PitHalfDepth);
+            if (normalizedPit > 1.12f)
+            {
+                return;
+            }
+
+            int power = EconomyCatalog.GetTool(_simulation.Economy.EquippedTool).Power;
+            float reach = 3.2f + Mathf.Min(power, 10) * 0.28f;
+            if (Vector3.Distance(_player.transform.position + Vector3.up * 1.45f, hit) > reach)
+            {
+                return;
+            }
+
+            _digTarget = hit;
+            _digTargetValid = true;
+        }
+
+        private void AdvanceSimulation(float deltaTime)
+        {
+            bool wantsDig = Mouse.current != null && Mouse.current.leftButton.isPressed && Cursor.lockState == CursorLockMode.Locked;
+            bool canDig = wantsDig && _digTargetValid && !_simulation.Economy.IsBagFull && !_simulation.Vault.IsExcavated(_simulation.CurrentChamber);
+            _digging = canDig;
+            _simulation.SetToolActive(canDig);
+
+            const int maxCatchUpSteps = GameSimulation.FixedTicksPerSecond * 3;
+            _simulationAccumulatorSeconds += Mathf.Min(deltaTime, 3f);
+            ulong extractedTotal = 0UL;
+            int steps = 0;
+            while (_simulationAccumulatorSeconds >= FixedStepSeconds && steps < maxCatchUpSteps)
+            {
+                _simulationAccumulatorSeconds -= FixedStepSeconds;
+                ulong extractedBefore = _simulation.LifetimeExtractedGems;
+                _simulation.Tick();
+                extractedTotal += _simulation.LifetimeExtractedGems - extractedBefore;
+                steps++;
+            }
+
+            if (steps >= maxCatchUpSteps)
+            {
+                _simulationAccumulatorSeconds = 0d;
+            }
+
+            if (extractedTotal > 0UL)
+            {
+                ApplyVisualExcavation(extractedTotal);
+            }
+
+            bool full = _simulation.Economy.IsBagFull;
+            if (full && !_wasBagFull)
+            {
+                ShowStatus("Bag full — fence it at the green machine.", 3.5f);
+                _audio.PlayBagFull();
+            }
+
+            _wasBagFull = full;
+        }
+
+        private void ApplyVisualExcavation(ulong extracted)
+        {
+            if (!_digTargetValid || _gemRenderer == null)
+            {
+                return;
+            }
+
+            int power = EconomyCatalog.GetTool(_simulation.Economy.EquippedTool).Power;
+            float radius = 0.72f + Mathf.Min(power, 10) * 0.105f;
+            long requested = (long)Math.Min(extracted, 10_000UL);
+            _gemRenderer.Excavate(_digTarget, radius, requested);
+
+            if (_digParticles != null)
+            {
+                _digParticles.transform.position = _digTarget + Vector3.up * 0.14f;
+                _digParticles.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+                int count = (int)Mathf.Clamp(5f + extracted * 0.8f, 8f, 34f);
+                _digParticles.Emit(count);
+            }
+        }
+
+        private void HandleContextActions()
+        {
+            if (WasKeyPressed(Key.F5))
+            {
+                SaveGame(true);
+            }
+
+            if (WasKeyPressed(Key.F9))
+            {
+                TryLoadGame(true);
+            }
+
+            if (WasKeyPressed(Key.F10))
+            {
+                StartNewGame();
+            }
+
+            bool interactPressed = WasKeyPressed(Key.E);
+            bool bagPurchasePressed = WasKeyPressed(Key.R);
+            bool nearFence = IsNear(FencePosition, 3.1f);
+            bool nearMarket = IsNear(MarketPosition + new Vector3(-1.1f, 0f, 0f), 3.4f);
+
+            if (nearFence && interactPressed)
+            {
+                FenceBag();
+                return;
+            }
+
+            if (!nearMarket)
+            {
+                return;
+            }
+
+            if (interactPressed)
+            {
+                TryPurchaseNextTool();
+            }
+
+            if (bagPurchasePressed)
+            {
+                TryPurchaseNextBag();
+            }
+        }
+
+        private bool IsNear(Vector3 position, float radius)
+        {
+            Vector3 playerPosition = _player.transform.position;
+            playerPosition.y = position.y;
+            return Vector3.Distance(playerPosition, position) <= radius;
+        }
+
+        private void FenceBag()
+        {
+            if (_simulation.Economy.BagTotal == 0)
+            {
+                ShowStatus("Nothing to fence yet.", 2.2f);
+                _audio.PlayDenied();
+                return;
+            }
+
+            SaleReceipt receipt = _simulation.FenceBag();
+            ShowStatus($"Fenced {FormatMoney(receipt.TotalCents)}", 3.2f);
+            _audio.PlayFence();
+            SaveGame(false);
+            if (_simulation.IsHatchOpen(ChamberId.Vault))
+            {
+                ShowStatus("THE VAULT IS CLEAN — hatch unlocked.", 6f);
+            }
+        }
+
+        private void TryPurchaseNextTool()
+        {
+            int nextIndex = FindNextToolIndex();
+            if (nextIndex < 0)
+            {
+                ShowStatus("Every extraction tool is already owned.", 2.6f);
+                return;
+            }
+
+            var tool = (PlayableToolId)nextIndex;
+            ToolDefinition definition = EconomyCatalog.GetTool(tool);
+            if (!_simulation.Economy.TryPurchaseTool(tool))
+            {
+                ShowStatus($"Need {FormatMoney(definition.PriceCents)} for {definition.DisplayName}.", 2.8f);
+                _audio.PlayDenied();
+                return;
+            }
+
+            _player.ToolHotbar.GrantTool(HotbarIds[nextIndex], true);
+            ShowStatus($"{definition.DisplayName} acquired.", 2.8f);
+            _audio.PlayPurchase();
+            SaveGame(false);
+        }
+
+        private void TryPurchaseNextBag()
+        {
+            int nextIndex = _simulation.Economy.BagIndex + 1;
+            if (nextIndex >= EconomyCatalog.BagCount)
+            {
+                ShowStatus("No larger bag exists.", 2.5f);
+                return;
+            }
+
+            BagDefinition next = EconomyCatalog.GetBag(nextIndex);
+            if (!_simulation.Economy.TryPurchaseNextBag())
+            {
+                ShowStatus($"Need {FormatMoney(next.PriceCents)} for {next.DisplayName}.", 2.8f);
+                _audio.PlayDenied();
+                return;
+            }
+
+            ShowStatus($"{next.DisplayName} acquired — capacity {next.Capacity:N0}.", 3f);
+            _audio.PlayPurchase();
+            SaveGame(false);
+        }
+
+        private int FindNextToolIndex()
+        {
+            for (int i = 1; i < EconomyCatalog.ToolCount; i++)
+            {
+                if (!_simulation.Economy.OwnsTool((PlayableToolId)i))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        private void SyncEconomyToolSelection()
+        {
+            string selected = _player.ToolHotbar.State.SelectedToolId;
+            if (string.IsNullOrEmpty(selected))
+            {
+                return;
+            }
+
+            for (int i = 0; i < HotbarIds.Length; i++)
+            {
+                if (string.Equals(selected, HotbarIds[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    _simulation.Economy.TryEquip((PlayableToolId)i);
+                    return;
+                }
+            }
+        }
+
+        private string SaveFilePath => Path.Combine(Application.persistentDataPath, "vertical_slice_save.json");
+
+        private void SaveGame(bool announce)
+        {
+            try
+            {
+                string temporaryPath = SaveFilePath + ".tmp";
+                File.WriteAllText(temporaryPath, SaveGameSerializer.CaptureJson(_simulation, CapturePlayerTransform()));
+                File.Move(temporaryPath, SaveFilePath, true);
+                if (announce)
+                {
+                    ShowStatus("Heist progress saved.", 2.2f);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"Vertical-slice save failed: {ex.Message}");
+                if (announce)
+                {
+                    ShowStatus("Save failed — see log.", 2.5f);
+                }
+            }
+        }
+
+        private bool TryLoadGame(bool announce)
+        {
+            if (!File.Exists(SaveFilePath))
+            {
+                if (announce)
+                {
+                    ShowStatus("No saved heist exists.", 2.2f);
+                }
+
+                return false;
+            }
+
+            try
+            {
+                string json = File.ReadAllText(SaveFilePath);
+                GameSaveData saveData = JsonSerializer.Deserialize<GameSaveData>(json)
+                    ?? throw new InvalidOperationException("Save data is empty.");
+                _simulation = SaveGameSerializer.Restore(saveData);
+                if (saveData.PlayerTransform != null)
+                {
+                    ApplyPlayerTransform(saveData.PlayerTransform);
+                }
+
+                SyncHotbarToEconomy();
+                RebuildVisualFieldForLoadedProgress();
+                _simulationAccumulatorSeconds = 0d;
+                _wasBagFull = _simulation.Economy.IsBagFull;
+                ShowStatus("Saved heist loaded.", 2.8f);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"Vertical-slice load failed: {ex.Message}");
+                if (announce)
+                {
+                    ShowStatus("Save could not be loaded — starting clean.", 3f);
+                }
+
+                _simulation = new GameSimulation();
+                SyncHotbarToEconomy();
+                return false;
+            }
+        }
+
+        private void StartNewGame()
+        {
+            _simulation = new GameSimulation();
+            _simulationAccumulatorSeconds = 0d;
+            _wasBagFull = false;
+            SyncHotbarToEconomy();
+            _gemRenderer.RebuildFromSettings();
+            ApplyPlayerTransform(new PlayerSaveTransform
+            {
+                X = PlayerSpawnPosition.x,
+                Y = PlayerSpawnPosition.y,
+                Z = PlayerSpawnPosition.z,
+                YawDegrees = 180f,
+                PitchDegrees = -5f
+            });
+            try
+            {
+                if (File.Exists(SaveFilePath))
+                {
+                    File.Delete(SaveFilePath);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"Vertical-slice save deletion failed: {ex.Message}");
+            }
+
+            ShowStatus("New heist started.", 2.8f);
+        }
+
+        private PlayerSaveTransform CapturePlayerTransform()
+        {
+            float pitch = 0f;
+            if (_playerCamera != null)
+            {
+                float xRotation = _playerCamera.transform.localEulerAngles.x;
+                pitch = xRotation > 180f ? xRotation - 360f : xRotation;
+            }
+
+            Vector3 position = _player.transform.position;
+            return new PlayerSaveTransform
+            {
+                X = position.x,
+                Y = position.y,
+                Z = position.z,
+                YawDegrees = _player.transform.eulerAngles.y,
+                PitchDegrees = pitch
+            };
+        }
+
+        private void ApplyPlayerTransform(PlayerSaveTransform transform)
+        {
+            if (!float.IsFinite(transform.X) || !float.IsFinite(transform.Y) || !float.IsFinite(transform.Z)
+                || !float.IsFinite(transform.YawDegrees) || !float.IsFinite(transform.PitchDegrees))
+            {
+                return;
+            }
+
+            CharacterController controller = _player.GetComponent<CharacterController>();
+            if (controller != null)
+            {
+                controller.enabled = false;
+            }
+
+            _player.transform.position = new Vector3(transform.X, transform.Y, transform.Z);
+            _player.SetLook(transform.YawDegrees, transform.PitchDegrees);
+            if (controller != null)
+            {
+                controller.enabled = true;
+            }
+
+            Physics.SyncTransforms();
+        }
+
+        private void SyncHotbarToEconomy()
+        {
+            for (int i = 0; i < HotbarIds.Length; i++)
+            {
+                bool owned = _simulation.Economy.OwnsTool((PlayableToolId)i);
+                if (owned)
+                {
+                    _player.ToolHotbar.GrantTool(HotbarIds[i]);
+                }
+                else
+                {
+                    _player.ToolHotbar.RevokeTool(HotbarIds[i]);
+                }
+            }
+
+            int equippedIndex = (int)_simulation.Economy.EquippedTool;
+            string equippedHotbarId = HotbarIds[equippedIndex];
+            for (int slot = 0; slot < _player.ToolHotbar.State.Count; slot++)
+            {
+                if (string.Equals(_player.ToolHotbar.State.ToolIds[slot], equippedHotbarId, StringComparison.OrdinalIgnoreCase))
+                {
+                    _player.ToolHotbar.State.SelectIndex(slot);
+                    break;
+                }
+            }
+        }
+
+        private void RebuildVisualFieldForLoadedProgress()
+        {
+            _gemRenderer.RebuildFromSettings();
+            ulong extracted = Math.Min(_simulation.LifetimeExtractedGems, 1_000_000UL);
+            if (extracted > 0)
+            {
+                _gemRenderer.Excavate(Vector3.zero, 30f, (long)extracted);
+                _gemRenderer.MarkAllChunksDirty();
+            }
+        }
+
+        private void UpdateDigAudio(float deltaTime)
+        {
+            if (!_digging)
+            {
+                _digSoundCountdown = 0.025f;
+                return;
+            }
+
+            _digSoundCountdown -= deltaTime;
+            if (_digSoundCountdown <= 0f)
+            {
+                int power = EconomyCatalog.GetTool(_simulation.Economy.EquippedTool).Power;
+                _audio.PlayDig(0.82f + power * 0.045f);
+                _digSoundCountdown = Mathf.Max(0.085f, 0.17f - power * 0.006f);
+            }
+        }
+
+        private void ShowStatus(string message, float durationSeconds)
+        {
+            _statusMessage = message;
+            _statusMessageExpiresAt = Time.unscaledTime + durationSeconds;
+        }
+
+        private void OnGUI()
+        {
+            EnsureGuiStyles();
+            if (_simulation == null || _hudStyle == null || _smallStyle == null || _promptStyle == null || _messageStyle == null || _titleStyle == null)
+            {
+                return;
+            }
+
+            DrawHud();
+            DrawCrosshair();
+            DrawPrompt();
+            DrawStatusMessage();
+        }
+
+        private static float GetUiScale()
+        {
+            return Mathf.Clamp(Screen.height / 1080f, 0.78f, 1.25f);
+        }
+
+        private void EnsureGuiStyles()
+        {
+            if (_hudStyle != null && _guiScreenWidth == Screen.width && _guiScreenHeight == Screen.height)
+            {
+                return;
+            }
+
+            _guiScreenWidth = Screen.width;
+            _guiScreenHeight = Screen.height;
+            float scale = GetUiScale();
+            _hudStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(17f * scale),
+                normal = { textColor = new Color(0.91f, 0.96f, 1f) },
+                fontStyle = FontStyle.Bold
+            };
+            _smallStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(12f * scale),
+                alignment = TextAnchor.LowerRight,
+                normal = { textColor = new Color(0.68f, 0.78f, 0.84f) }
+            };
+            _promptStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(17f * scale),
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(0.42f, 1f, 0.63f) },
+                fontStyle = FontStyle.Bold,
+                wordWrap = true
+            };
+            _messageStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(19f * scale),
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(1f, 0.84f, 0.24f) },
+                fontStyle = FontStyle.Bold,
+                wordWrap = true
+            };
+            _titleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(13f * scale),
+                normal = { textColor = new Color(1f, 0.72f, 0.18f) },
+                fontStyle = FontStyle.Bold
+            };
+        }
+
+        private void DrawHud()
+        {
+            float scale = GetUiScale();
+            float x = 18f * scale;
+            float y = 16f * scale;
+            float width = 500f * scale;
+            float lineHeight = 23f * scale;
+            DrawPanel(new Rect(x - 8f * scale, y - 8f * scale, width, 154f * scale), new Color(0.005f, 0.008f, 0.012f, 0.72f));
+            GUI.Label(new Rect(x, y, width, 18f * scale), "STEAL EVERY GEM  //  FIRST PLAYABLE", _titleStyle);
+            y += 22f * scale;
+            GUI.Label(new Rect(x, y, width, lineHeight), $"MONEY   {FormatMoney(_simulation.Economy.WalletCents)}", _hudStyle);
+            y += lineHeight;
+            GUI.Label(new Rect(x, y, width, lineHeight), $"BAG     {_simulation.Economy.BagTotal:N0} / {_simulation.Economy.BagCapacity:N0}", _hudStyle);
+            float bagFill = (float)((double)_simulation.Economy.BagTotal / Math.Max(1UL, _simulation.Economy.BagCapacity));
+            DrawBar(new Rect(x + 295f * scale, y + 7f * scale, 120f * scale, 8f * scale), bagFill, new Color(0.12f, 0.72f, 1f));
+            y += lineHeight;
+            ChamberDefinition chamber = GemCatalog.GetChamber(_simulation.CurrentChamber);
+            ulong remaining = _simulation.Vault.Remaining(_simulation.CurrentChamber);
+            ulong excavated = chamber.TotalGems - remaining;
+            GUI.Label(new Rect(x, y, width, lineHeight), $"VAULT   {remaining:N0} LEFT   ({excavated:N0} TAKEN)", _hudStyle);
+            y += lineHeight;
+            GUI.Label(new Rect(x, y, width, lineHeight), $"CARATS  {_simulation.CaratBalance:N0}   NEXT IN {_simulation.GemsUntilNextCarat:N0}", _hudStyle);
+            y += lineHeight;
+            ToolDefinition tool = EconomyCatalog.GetTool(_simulation.Economy.EquippedTool);
+            GUI.Label(new Rect(x, y, width, lineHeight), $"TOOL    {tool.DisplayName.ToUpperInvariant()}", _hudStyle);
+
+            GUI.Label(
+                new Rect(Screen.width - 610f * scale, Screen.height - 52f * scale, 592f * scale, 42f * scale),
+                "WASD move · mouse look · hold LMB dig\nE interact · R buy bag · Q/] cycle tools · F5/F9 save/load",
+                _smallStyle);
+        }
+
+        private void DrawCrosshair()
+        {
+            float centerX = Screen.width * 0.5f;
+            float centerY = Screen.height * 0.5f;
+            Color color = _digTargetValid ? new Color(0.35f, 1f, 0.58f, 0.95f) : new Color(1f, 1f, 1f, 0.72f);
+            DrawSolid(new Rect(centerX - 9f, centerY - 1f, 18f, 2f), color);
+            DrawSolid(new Rect(centerX - 1f, centerY - 9f, 2f, 18f), color);
+        }
+
+        private void DrawPrompt()
+        {
+            string prompt;
+            if (IsNear(FencePosition, 3.1f))
+            {
+                prompt = _simulation.Economy.BagTotal > 0
+                    ? $"E — FENCE {_simulation.Economy.BagTotal:N0} GEMS"
+                    : "FENCE MACHINE — BRING GEMS";
+            }
+            else if (IsNear(MarketPosition + new Vector3(-1.1f, 0f, 0f), 3.4f))
+            {
+                string toolText = "ALL TOOLS OWNED";
+                int nextToolIndex = FindNextToolIndex();
+                if (nextToolIndex >= 0)
+                {
+                    ToolDefinition nextTool = EconomyCatalog.GetTool((PlayableToolId)nextToolIndex);
+                    toolText = $"E BUY {nextTool.DisplayName.ToUpperInvariant()} {FormatMoney(nextTool.PriceCents)}";
+                }
+
+                string bagText = "MAX BAG";
+                int nextBagIndex = _simulation.Economy.BagIndex + 1;
+                if (nextBagIndex < EconomyCatalog.BagCount)
+                {
+                    BagDefinition nextBag = EconomyCatalog.GetBag(nextBagIndex);
+                    bagText = $"R BUY {nextBag.DisplayName.ToUpperInvariant()} {FormatMoney(nextBag.PriceCents)}";
+                }
+
+                prompt = toolText + "\n" + bagText;
+            }
+            else if (_simulation.Economy.IsBagFull)
+            {
+                prompt = "BAG FULL — GO TO THE GREEN FENCE MACHINE";
+            }
+            else if (_digTargetValid)
+            {
+                prompt = "HOLD LMB — STEAL GEMS";
+            }
+            else
+            {
+                prompt = "AIM INTO THE GEM PIT";
+            }
+
+            float scale = GetUiScale();
+            float width = Mathf.Min(Screen.width - 80f * scale, 900f * scale);
+            float height = (prompt.IndexOf('\n') >= 0 ? 66f : 38f) * scale;
+            Rect rect = new Rect((Screen.width - width) * 0.5f, Screen.height * 0.82f, width, height);
+            DrawPanel(rect, new Color(0.002f, 0.005f, 0.006f, 0.62f));
+            GUI.Label(rect, prompt, _promptStyle);
+        }
+
+        private void DrawStatusMessage()
+        {
+            if (string.IsNullOrEmpty(_statusMessage) || Time.unscaledTime > _statusMessageExpiresAt)
+            {
+                return;
+            }
+
+            float scale = GetUiScale();
+            float width = Mathf.Min(Screen.width - 100f * scale, 760f * scale);
+            float height = 42f * scale;
+            Rect rect = new Rect((Screen.width - width) * 0.5f, Screen.height * 0.15f, width, height);
+            DrawPanel(rect, new Color(0.04f, 0.018f, 0.002f, 0.72f));
+            GUI.Label(rect, _statusMessage, _messageStyle);
+        }
+
+        private static void DrawPanel(Rect rect, Color color)
+        {
+            DrawSolid(rect, color);
+            DrawSolid(new Rect(rect.x, rect.y, rect.width, 1f), new Color(1f, 0.72f, 0.18f, 0.32f));
+        }
+
+        private static void DrawBar(Rect rect, float fill, Color color)
+        {
+            DrawSolid(rect, new Color(0.01f, 0.018f, 0.025f, 0.9f));
+            DrawSolid(new Rect(rect.x + 1f, rect.y + 1f, Mathf.Max(0f, rect.width - 2f) * Mathf.Clamp01(fill), rect.height - 2f), color);
+        }
+
+        private static void DrawSolid(Rect rect, Color color)
+        {
+            Color previous = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            GUI.color = previous;
+        }
+
+        private static bool WasKeyPressed(Key key)
+        {
+            return Keyboard.current != null && Keyboard.current[key].wasPressedThisFrame;
+        }
+
+        private static bool WasMousePressed()
+        {
+            return Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+        }
+
+        private static string FormatMoney(long cents)
+        {
+            decimal dollars = cents / 100m;
+            decimal absolute = Math.Abs(dollars);
+            if (absolute >= 1_000_000_000m)
+            {
+                return $"${dollars / 1_000_000_000m:0.##}B";
+            }
+
+            if (absolute >= 1_000_000m)
+            {
+                return $"${dollars / 1_000_000m:0.##}M";
+            }
+
+            if (absolute >= 10_000m)
+            {
+                return $"${dollars / 1_000m:0.#}K";
+            }
+
+            return $"${dollars:0.00}";
+        }
+    }
+}

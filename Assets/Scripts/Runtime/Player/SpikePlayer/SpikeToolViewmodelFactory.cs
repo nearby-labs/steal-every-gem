@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -12,6 +13,7 @@ namespace StealEveryGem.Player.Spike
     {
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int LegacyColorId = Shader.PropertyToID("_Color");
+        private static readonly Dictionary<Color, Material> MaterialCache = new Dictionary<Color, Material>();
 
         private static readonly Color GloveBlack = new Color(0.025f, 0.028f, 0.035f);
         private static readonly Color RubberBlack = new Color(0.015f, 0.018f, 0.022f);
@@ -176,13 +178,70 @@ namespace StealEveryGem.Player.Spike
             {
                 meshRenderer.shadowCastingMode = ShadowCastingMode.Off;
                 meshRenderer.receiveShadows = false;
-                MaterialPropertyBlock properties = new MaterialPropertyBlock();
-                properties.SetColor(BaseColorId, color);
-                properties.SetColor(LegacyColorId, color);
-                meshRenderer.SetPropertyBlock(properties);
+                meshRenderer.sharedMaterial = ResolvePartMaterial(color);
             }
 
             return part;
+        }
+
+        private static Material ResolvePartMaterial(Color color)
+        {
+            if (MaterialCache.TryGetValue(color, out Material cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Shader shader = FindViewmodelShader();
+            var material = new Material(shader)
+            {
+                name = "SpikeViewmodel_" + ColorUtility.ToHtmlStringRGB(color),
+                hideFlags = HideFlags.HideAndDontSave,
+                enableInstancing = false
+            };
+            if (material.HasProperty(BaseColorId))
+            {
+                material.SetColor(BaseColorId, color);
+            }
+
+            if (material.HasProperty(LegacyColorId))
+            {
+                material.SetColor(LegacyColorId, color);
+            }
+
+            if (material.HasProperty("_Smoothness"))
+            {
+                material.SetFloat("_Smoothness", 0.42f);
+            }
+
+            if (material.HasProperty("_Metallic"))
+            {
+                material.SetFloat("_Metallic", 0.05f);
+            }
+
+            MaterialCache[color] = material;
+            return material;
+        }
+
+        private static Shader FindViewmodelShader()
+        {
+            string[] shaderNames =
+            {
+                "StealEveryGem/ProceduralSimpleLit",
+                "Universal Render Pipeline/Lit",
+                "Standard",
+                "Legacy Shaders/Diffuse"
+            };
+
+            for (int i = 0; i < shaderNames.Length; i++)
+            {
+                Shader shader = Shader.Find(shaderNames[i]);
+                if (shader != null)
+                {
+                    return shader;
+                }
+            }
+
+            throw new System.InvalidOperationException("No supported viewmodel shader was found.");
         }
     }
 }

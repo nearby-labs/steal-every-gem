@@ -88,6 +88,18 @@ namespace StealEveryGem.World.SpikeGemRender
             _initialized = true;
         }
 
+        public void Configure(
+            GemDensityFieldSettings density,
+            GemVisualPlanSettings visualPlan,
+            GemLayerVisual[] visuals,
+            bool generateWhenEnabled = true)
+        {
+            densitySettings = density;
+            visualPlanSettings = visualPlan;
+            layerVisuals = visuals != null && visuals.Length != 0 ? visuals : GemLayerVisual.CreateVaultDefaults();
+            generateOnEnable = generateWhenEnabled;
+        }
+
         public void RebuildFromSettings()
         {
             _initialized = false;
@@ -249,7 +261,7 @@ namespace StealEveryGem.World.SpikeGemRender
                         batch.Matrices,
                         batch.Count,
                         null,
-                        ShadowCastingMode.On,
+                        ShadowCastingMode.Off,
                         true,
                         gameObject.layer);
                 }

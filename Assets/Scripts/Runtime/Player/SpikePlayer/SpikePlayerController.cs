@@ -85,10 +85,19 @@ namespace StealEveryGem.Player.Spike
                 return;
             }
 
-            LookState.Apply(input, lookTuning, deltaTime);
+            PlayerInputFrame sanitizedInput = input;
+            sanitizedInput.Move = Sanitize(input.Move);
+            sanitizedInput.MouseLookDelta = Sanitize(input.MouseLookDelta);
+            sanitizedInput.StickLook = Sanitize(input.StickLook);
+            if (!float.IsFinite(deltaTime) || deltaTime < 0f)
+            {
+                deltaTime = 0f;
+            }
+
+            LookState.Apply(sanitizedInput, lookTuning, deltaTime);
             transform.rotation = LookState.BodyRotation;
 
-            LastMotorResult = _motor.Tick(input, LookState.BodyRotation, deltaTime);
+            LastMotorResult = _motor.Tick(sanitizedInput, LookState.BodyRotation, deltaTime);
             LastCameraSample = _cameraFeel.Tick(
                 LookState.CameraLocalRotation,
                 LastMotorResult.PlanarSpeed,
@@ -101,8 +110,14 @@ namespace StealEveryGem.Player.Spike
                 _cameraFeel.AddLandImpact(LastMotorResult.LandingImpactSpeed);
             }
 
-            bool interactionOccupiesUseInput = _interaction.Tick(this, input);
-            _toolHotbar.Tick(input, LookState.LastAppliedDeltaDegrees, deltaTime, !interactionOccupiesUseInput);
+            bool interactionOccupiesUseInput = _interaction.Tick(this, sanitizedInput);
+            _toolHotbar.Tick(sanitizedInput, LookState.LastAppliedDeltaDegrees, deltaTime, !interactionOccupiesUseInput);
+        }
+
+
+        private static Vector2 Sanitize(Vector2 value)
+        {
+            return float.IsFinite(value.x) && float.IsFinite(value.y) ? value : Vector2.zero;
         }
 
         public void SetLook(float yawDegrees, float pitchDegrees)

@@ -100,7 +100,7 @@ namespace StealEveryGem.World.SpikeVault
             Material material = new Material(FindLitShader())
             {
                 name = name,
-                enableInstancing = true
+                enableInstancing = false
             };
             SetColor(material, color);
             SetTexture(material, texture);
@@ -113,10 +113,11 @@ namespace StealEveryGem.World.SpikeVault
 
         private static Material CreateSkylightMaterial(VaultPrototypeMaterialSet set, Color color)
         {
+            color.a = Mathf.Min(color.a, 0.075f);
             Material material = new Material(FindLitShader())
             {
                 name = "VaultSkylight_Fallback",
-                enableInstancing = true
+                enableInstancing = false
             };
             SetColor(material, color);
             SetFloat(material, "_Surface", 1f);
@@ -124,14 +125,14 @@ namespace StealEveryGem.World.SpikeVault
             SetFloat(material, "_SrcBlend", (float)BlendMode.SrcAlpha);
             SetFloat(material, "_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
             SetFloat(material, "_ZWrite", 0f);
-            SetFloat(material, "_Cull", (float)CullMode.Off);
+            SetFloat(material, "_Cull", (float)CullMode.Back);
             SetFloat(material, "_Smoothness", 0.7f);
             material.renderQueue = (int)RenderQueue.Transparent;
             material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             material.EnableKeyword("_EMISSION");
             if (material.HasProperty("_EmissionColor"))
             {
-                material.SetColor("_EmissionColor", new Color(color.r, color.g, color.b, 1f) * 1.8f);
+                material.SetColor("_EmissionColor", new Color(color.r, color.g, color.b, 1f) * 0.65f);
             }
 
             set.CreatedResources.Add(material);
@@ -142,6 +143,7 @@ namespace StealEveryGem.World.SpikeVault
         {
             string[] shaderNames =
             {
+                "StealEveryGem/ProceduralSimpleLit",
                 "Universal Render Pipeline/Lit",
                 "Standard",
                 "Legacy Shaders/Diffuse"

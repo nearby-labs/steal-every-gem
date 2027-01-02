@@ -25,10 +25,10 @@ namespace StealEveryGem.Player.Spike
                 return;
             }
 
-            const float maximumStableStep = 0.025f;
+            float omega = Mathf.Max(0.001f, frequencyHz * Mathf.PI * 2f);
+            float maximumStableStep = Mathf.Min(0.025f, 0.18f / omega);
             int steps = Mathf.Max(1, Mathf.CeilToInt(deltaTime / maximumStableStep));
             float stepDelta = deltaTime / steps;
-            float omega = Mathf.Max(0.001f, frequencyHz * Mathf.PI * 2f);
             for (int i = 0; i < steps; i++)
             {
                 Vector3 acceleration = -omega * omega * Value - 2f * dampingRatio * omega * Velocity;
@@ -61,10 +61,10 @@ namespace StealEveryGem.Player.Spike
                 return;
             }
 
-            const float maximumStableStep = 0.025f;
+            float omega = Mathf.Max(0.001f, frequencyHz * Mathf.PI * 2f);
+            float maximumStableStep = Mathf.Min(0.025f, 0.18f / omega);
             int steps = Mathf.Max(1, Mathf.CeilToInt(deltaTime / maximumStableStep));
             float stepDelta = deltaTime / steps;
-            float omega = Mathf.Max(0.001f, frequencyHz * Mathf.PI * 2f);
             for (int i = 0; i < steps; i++)
             {
                 float acceleration = -omega * omega * Value - 2f * dampingRatio * omega * Velocity;

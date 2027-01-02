@@ -325,7 +325,11 @@ namespace StealEveryGem.World.SpikeGemRender
                             var worldZ = Settings.OriginZ + (cellZ + 0.5f) * Settings.CellSize;
                             var offsetX = worldX - Settings.Center.x;
                             var offsetZ = worldZ - Settings.Center.y;
-                            var radial = Mathf.Sqrt(offsetX * offsetX + offsetZ * offsetZ) / Settings.ChamberRadius;
+                            float radiusXScale = Settings.ChamberRadiusXScale <= 0f ? 1f : Settings.ChamberRadiusXScale;
+                            float radiusZScale = Settings.ChamberRadiusZScale <= 0f ? 1f : Settings.ChamberRadiusZScale;
+                            float normalizedX = offsetX / (Settings.ChamberRadius * radiusXScale);
+                            float normalizedZ = offsetZ / (Settings.ChamberRadius * radiusZScale);
+                            var radial = Mathf.Sqrt(normalizedX * normalizedX + normalizedZ * normalizedZ);
 
                             var broadLayer = GemDensityMath.Fbm2D(worldX * Settings.LayerFrequency, worldZ * Settings.LayerFrequency, Settings.Seed + 101, 3);
                             var veinNoise = GemDensityMath.Fbm2D(worldX * Settings.LodeFrequency * 2.3f + 17.19f, worldZ * Settings.LodeFrequency * 2.3f - 9.73f, Settings.Seed + 303, 3);

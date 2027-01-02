@@ -55,6 +55,16 @@ namespace StealEveryGem.Player.Spike
             }
 
             tuning.Sanitize();
+            if (!float.IsFinite(planarSpeed))
+            {
+                planarSpeed = 0f;
+            }
+
+            if (!float.IsFinite(deltaTime) || deltaTime < 0f)
+            {
+                deltaTime = 0f;
+            }
+
             if (deltaTime <= 0f)
             {
                 if (!_hasSmoothedFov)

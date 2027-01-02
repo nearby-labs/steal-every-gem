@@ -54,7 +54,7 @@ namespace StealEveryGem.Player.Spike
 
             map.AddAction(HotbarScrollActionName, InputActionType.Value, binding: "<Mouse>/scroll", expectedControlLayout: "Vector2");
 
-            InputAction next = map.AddAction(HotbarNextActionName, InputActionType.Button, binding: "<Keyboard>/e", expectedControlLayout: "Button");
+            InputAction next = map.AddAction(HotbarNextActionName, InputActionType.Button, binding: "<Keyboard>/rightBracket", expectedControlLayout: "Button");
             next.AddBinding("<Gamepad>/rightShoulder");
             InputAction previous = map.AddAction(HotbarPreviousActionName, InputActionType.Button, binding: "<Keyboard>/q", expectedControlLayout: "Button");
             previous.AddBinding("<Gamepad>/leftShoulder");

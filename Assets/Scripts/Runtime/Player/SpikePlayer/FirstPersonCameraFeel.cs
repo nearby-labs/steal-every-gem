@@ -48,9 +48,25 @@ namespace StealEveryGem.Player.Spike
         {
             EnsureConfigured();
             LastSample = Feel.Update(planarSpeed, sprinting, grounded, tuning, deltaTime);
+            if (!IsFinite(LastSample.PositionOffset) || !IsFinite(LastSample.RotationOffset) || !float.IsFinite(LastSample.FieldOfView))
+            {
+                Feel.Reset(tuning.BaseFieldOfView);
+                LastSample = new CameraFeelSample
+                {
+                    PositionOffset = Vector3.zero,
+                    RotationOffset = Quaternion.identity,
+                    FieldOfView = tuning.BaseFieldOfView
+                };
+            }
+
+            if (!IsFinite(lookLocalRotation))
+            {
+                lookLocalRotation = Quaternion.identity;
+            }
+
             transform.localPosition = _restLocalPosition + LastSample.PositionOffset;
             transform.localRotation = lookLocalRotation * _restLocalRotation * LastSample.RotationOffset;
-            targetCamera.fieldOfView = LastSample.FieldOfView;
+            targetCamera.fieldOfView = Mathf.Clamp(LastSample.FieldOfView, 1f, 179f);
             return LastSample;
         }
 
@@ -62,6 +78,17 @@ namespace StealEveryGem.Player.Spike
         public void AddLandImpact(float impactSpeed)
         {
             Feel.AddLandImpact(impactSpeed, tuning);
+        }
+
+
+        private static bool IsFinite(Vector3 value)
+        {
+            return float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
+        }
+
+        private static bool IsFinite(Quaternion value)
+        {
+            return float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z) && float.IsFinite(value.w);
         }
 
         private void EnsureConfigured()

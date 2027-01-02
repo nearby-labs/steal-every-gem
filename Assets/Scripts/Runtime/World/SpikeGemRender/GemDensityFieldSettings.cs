@@ -13,6 +13,8 @@ namespace StealEveryGem.World.SpikeGemRender
         public int CellsPerChunk;
         public float ChunkSize;
         public float ChamberRadius;
+        public float ChamberRadiusXScale;
+        public float ChamberRadiusZScale;
         public int LayerCount;
         public long TotalVirtualGems;
         public float LodeFrequency;
@@ -38,6 +40,8 @@ namespace StealEveryGem.World.SpikeGemRender
                 CellsPerChunk = 8,
                 ChunkSize = 8f,
                 ChamberRadius = 29f,
+                ChamberRadiusXScale = 1f,
+                ChamberRadiusZScale = 1f,
                 LayerCount = 5,
                 TotalVirtualGems = 1000000L,
                 LodeFrequency = 0.075f,

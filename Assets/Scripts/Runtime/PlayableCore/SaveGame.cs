@@ -3,6 +3,15 @@ using System.Text.Json;
 
 namespace StealEveryGem.PlayableCore
 {
+    public sealed class PlayerSaveTransform
+    {
+        public float X { get; set; }
+        public float Y { get; set; }
+        public float Z { get; set; }
+        public float YawDegrees { get; set; }
+        public float PitchDegrees { get; set; }
+    }
+
     public sealed class GameSaveData
     {
         public int Version { get; set; } = 1;
@@ -23,6 +32,7 @@ namespace StealEveryGem.PlayableCore
         public ulong[] VaultRemaining { get; set; } = Array.Empty<ulong>();
         public ulong[] StrongroomRemaining { get; set; } = Array.Empty<ulong>();
         public ulong[] HoardRemaining { get; set; } = Array.Empty<ulong>();
+        public PlayerSaveTransform? PlayerTransform { get; set; }
     }
 
     public static class SaveGameSerializer
@@ -33,6 +43,11 @@ namespace StealEveryGem.PlayableCore
         };
 
         public static string CaptureJson(GameSimulation simulation)
+        {
+            return CaptureJson(simulation, null);
+        }
+
+        public static string CaptureJson(GameSimulation simulation, PlayerSaveTransform? playerTransform)
         {
             if (simulation == null)
             {
@@ -64,6 +79,7 @@ namespace StealEveryGem.PlayableCore
                 VaultRemaining = simulation.Vault.Snapshot(ChamberId.Vault).ToArray(),
                 StrongroomRemaining = simulation.Vault.Snapshot(ChamberId.Strongroom).ToArray(),
                 HoardRemaining = simulation.Vault.Snapshot(ChamberId.Hoard).ToArray(),
+                PlayerTransform = playerTransform,
             };
 
             return JsonSerializer.Serialize(data, JsonOptions);
