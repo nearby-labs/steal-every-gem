@@ -154,9 +154,8 @@ namespace StealEveryGem.VerticalSlice
         {
             (int width, int height) = _softwareResolutionStep switch
             {
-                0 => (960, 720),
-                1 => (800, 600),
-                _ => (640, 480),
+                0 => (640, 480),
+                _ => (480, 360),
             };
             if (Screen.width != width || Screen.height != height)
             {
@@ -177,17 +176,11 @@ namespace StealEveryGem.VerticalSlice
                 return;
             }
 
-            if (_frameTimeEwmaSeconds > 0.32f && _softwareResolutionStep < 2)
+            if (_frameTimeEwmaSeconds > 0.24f && _softwareResolutionStep < 1)
             {
+                // CPU rasterization cost climbs nonlinearly with pixel count. Degrade one-way instead of
+                // oscillating resolution, because every large resolution change hitches input sampling.
                 _softwareResolutionStep++;
-                ApplySoftwareResolution();
-                _nextResolutionEvaluationAt = Time.unscaledTime + 5f;
-                return;
-            }
-
-            if (_frameTimeEwmaSeconds < 0.14f && _softwareResolutionStep > 0)
-            {
-                _softwareResolutionStep--;
                 ApplySoftwareResolution();
                 _nextResolutionEvaluationAt = Time.unscaledTime + 8f;
                 return;
